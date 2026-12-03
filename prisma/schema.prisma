@@ -227,6 +227,9 @@ model Agent {
   enabledAppIdsJson   String   @default("[]")
   enabledSkillIdsJson String   @default("[]")
   memoryMarkdown      String   @default("")
+  executionEngine     String   @default("MUDA_GATEWAY") // MUDA_GATEWAY | OPENMAUSBOT
+  mausbotId           String?
+  mausbotComputer     String?  // none | local | vm | cloud | browser
   scheduleCron        String?
   heartbeatMinutes    Int?
   lastHeartbeatAt     DateTime?

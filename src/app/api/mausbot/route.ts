@@ -5,15 +5,19 @@ import { logAudit } from "@/lib/audit";
 import {
   createMausBotBot,
   getMausBotStatus,
+  importMausBotBotsToMuda,
   interruptMausBotBot,
   sendMausBotMessage,
   startEmbeddedMausBot,
   stopEmbeddedMausBot,
+  syncAllMudaAgentsToMausBot,
 } from "@/lib/mausbot-bridge";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start") }),
   z.object({ action: z.literal("stop") }),
+  z.object({ action: z.literal("sync_to_mausbot") }),
+  z.object({ action: z.literal("import_from_mausbot") }),
   z.object({
     action: z.literal("send_message"),
     botId: z.string().min(1),
@@ -24,6 +28,7 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("create_bot"),
     name: z.string().min(1).max(80),
     instructions: z.string().max(4000).optional(),
+    computer: z.string().optional().nullable(),
   }),
   z.object({
     action: z.literal("interrupt"),
@@ -83,6 +88,35 @@ export async function POST(req: Request) {
       return NextResponse.json(result);
     }
 
+    if (body.action === "sync_to_mausbot") {
+      const summary = await syncAllMudaAgentsToMausBot(auth.organization.id);
+      await logAudit({
+        organizationId: auth.organization.id,
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        action: "MAUSBOT_SYNC_EXPORT",
+        resourceType: "MAUSBOT",
+        metadata: summary,
+      });
+      return NextResponse.json({ ok: true, summary });
+    }
+
+    if (body.action === "import_from_mausbot") {
+      const summary = await importMausBotBotsToMuda({
+        organizationId: auth.organization.id,
+        userId: auth.user.id,
+      });
+      await logAudit({
+        organizationId: auth.organization.id,
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        action: "MAUSBOT_SYNC_IMPORT",
+        resourceType: "MAUSBOT",
+        metadata: summary,
+      });
+      return NextResponse.json({ ok: true, summary });
+    }
+
     if (body.action === "send_message") {
       const result = await sendMausBotMessage({
         botId: body.botId,
@@ -117,6 +151,7 @@ export async function POST(req: Request) {
       const result = await createMausBotBot({
         name: body.name,
         instructions: body.instructions,
+        computer: body.computer,
       });
       if (!result.ok) {
         return NextResponse.json(
@@ -133,7 +168,7 @@ export async function POST(req: Request) {
         actorName: auth.user.name,
         action: "MAUSBOT_CREATE_BOT",
         resourceType: "MAUSBOT",
-        metadata: { name: body.name },
+        metadata: { name: body.name, computer: body.computer ?? null },
       });
       return NextResponse.json({ ok: true, result: result.data });
     }

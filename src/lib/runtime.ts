@@ -5,6 +5,11 @@ import { parseSecondaryModelIds } from "./models";
 import { logAudit, recordCreditUsage } from "./audit";
 import { indexBrainEntry } from "./brain";
 import { executeExternalAppAction } from "./tool-executor";
+import {
+  ensureLinkedMausBotForAgent,
+  getMausBotStatus,
+  runMausBotTurnAndWait,
+} from "./mausbot-bridge";
 
 export async function executeAgentMission(params: {
   organizationId: string;
@@ -126,28 +131,70 @@ export async function executeAgentMission(params: {
     .filter(Boolean)
     .join("\n\n");
 
-  const gatewayRes = await invokeMudaGateway({
-    organizationId: params.organizationId,
-    organizationName: params.organizationName,
-    workspaceId: agent.workspaceId,
-    actorUserId: params.actorUserId,
-    modelId: agent.primaryModelId,
-    fallbackModelId: agent.fallbackModelId,
-    secondaryModelIds: parseSecondaryModelIds(
-      agent.secondaryModelIdsJson,
-      agent.fallbackModelId
-    ),
-    autoEconomyRouting: agent.autoEconomyRouting,
-    systemPrompt,
-    messages: [{ role: "user", content: params.objective }],
-    sources,
-    agentName: agent.name,
-    agentHandle: agent.handle,
-    skillsUsed: skills.map((s) => s.title),
-    appsUsed: apps.map((a) => a.name),
-    temperature: agent.temperature,
-    enableTools: true,
-  });
+  let gatewayRes: Awaited<ReturnType<typeof invokeMudaGateway>> | null = null;
+
+  if (agent.executionEngine === "OPENMAUSBOT") {
+    try {
+      const mbStatus = await getMausBotStatus();
+      if (mbStatus.harnessOnline) {
+        const linked = await ensureLinkedMausBotForAgent(agent);
+        if (linked) {
+          const mbPrompt = [
+            brainText ? `[BRAIN PMARIA]\n${brainText}` : "",
+            skillsText ? `[SKILLS]\n${skillsText}` : "",
+            `[MISSÃO DO MUDAOS]\n${params.objective}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+
+          const mbRes = await runMausBotTurnAndWait({
+            botId: linked.botId,
+            text: mbPrompt,
+            threadId: linked.threadId,
+            timeoutMs: 45_000,
+          });
+
+          if (mbRes.ok) {
+            gatewayRes = {
+              text: mbRes.text,
+              modelUsed: mbRes.modelUsed,
+              modelLabel: `OpenMausBot (${mbRes.provider})`,
+              modelTier: "FREE",
+              creditsCharged: 0,
+              usedFallback: false,
+            };
+          }
+        }
+      }
+    } catch {
+      // fall through to Muda AI Gateway
+    }
+  }
+
+  if (!gatewayRes) {
+    gatewayRes = await invokeMudaGateway({
+      organizationId: params.organizationId,
+      organizationName: params.organizationName,
+      workspaceId: agent.workspaceId,
+      actorUserId: params.actorUserId,
+      modelId: agent.primaryModelId,
+      fallbackModelId: agent.fallbackModelId,
+      secondaryModelIds: parseSecondaryModelIds(
+        agent.secondaryModelIdsJson,
+        agent.fallbackModelId
+      ),
+      autoEconomyRouting: agent.autoEconomyRouting,
+      systemPrompt,
+      messages: [{ role: "user", content: params.objective }],
+      sources,
+      agentName: agent.name,
+      agentHandle: agent.handle,
+      skillsUsed: skills.map((s) => s.title),
+      appsUsed: apps.map((a) => a.name),
+      temperature: agent.temperature,
+      enableTools: true,
+    });
+  }
 
   await prisma.agentRunStep.create({
     data: {

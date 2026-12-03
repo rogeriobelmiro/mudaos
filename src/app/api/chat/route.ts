@@ -6,6 +6,11 @@ import { retrieveBrainContext } from "@/lib/brain";
 import { invokeMudaGateway } from "@/lib/ai-gateway";
 import { parseSecondaryModelIds } from "@/lib/models";
 import { logAudit, recordCreditUsage } from "@/lib/audit";
+import {
+  ensureLinkedMausBotForAgent,
+  getMausBotStatus,
+  runMausBotTurnAndWait,
+} from "@/lib/mausbot-bridge";
 
 const chatSchema = z.object({
   sessionId: z.string().optional().nullable(),
@@ -293,33 +298,93 @@ export async function POST(req: Request) {
         )
       : [];
 
-    const gatewayRes = await invokeMudaGateway({
-      organizationId: orgId,
-      organizationName: auth.organization.name,
-      workspaceId: workspace.id,
-      sessionId: session.id,
-      agentId: activeAgent?.id ?? null,
-      writePolicy: activeAgent?.writePolicy ?? "APPROVAL_REQUIRED",
-      actorUserId: auth.user.id,
-      actorName: auth.user.name,
-      modelId: effectiveModelId,
-      fallbackModelId: activeAgent?.fallbackModelId ?? null,
-      secondaryModelIds: agentSecondaryModels,
-      autoEconomyRouting:
-        body.modelId === "auto"
-          ? activeAgent?.autoEconomyRouting ?? true
-          : false,
-      systemPrompt,
-      messages: history,
-      sources,
-      agentName: activeAgent?.name ?? "Orquestrador MudaOS",
-      agentHandle: activeAgent?.handle ?? "orquestrador",
-      isOrchestrator,
-      skillsUsed,
-      appsUsed,
-      temperature: activeAgent?.temperature ?? 0.5,
-      enableTools: true,
-    });
+    let gatewayRes: Awaited<ReturnType<typeof invokeMudaGateway>>;
+    let executedOnMausBot = false;
+
+    if (activeAgent?.executionEngine === "OPENMAUSBOT") {
+      try {
+        const mbStatus = await getMausBotStatus();
+        if (mbStatus.harnessOnline) {
+          const linked = await ensureLinkedMausBotForAgent(activeAgent);
+          if (linked) {
+            const contextPrefix = [
+              brainText ? `[CONTEXTO BRAIN PMARIA]\n${brainText}` : "",
+              skillInstructions.length > 0
+                ? `[SKILLS ATIVAS]\n${skillInstructions.join("\n\n")}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("\n\n");
+
+            const promptForBot = contextPrefix
+              ? `${contextPrefix}\n\n[MENSAGEM DO USUÁRIO NO MUDAOS]\n${body.message}`
+              : body.message;
+
+            const mbRes = await runMausBotTurnAndWait({
+              botId: linked.botId,
+              text: promptForBot,
+              threadId: linked.threadId,
+              timeoutMs: 45_000,
+            });
+
+            if (mbRes.ok) {
+              executedOnMausBot = true;
+              gatewayRes = {
+                text: mbRes.text,
+                modelUsed: mbRes.modelUsed,
+                modelLabel: `OpenMausBot (${mbRes.provider})`,
+                modelTier: "FREE",
+                creditsCharged: 0,
+                usedFallback: false,
+                orchestrationEvents: [
+                  {
+                    type: "EXTERNAL_ACTION",
+                    label: "OpenMausBot Harness",
+                    detail: `Executado localmente via ${mbRes.provider}${activeAgent.mausbotComputer && activeAgent.mausbotComputer !== "none" ? ` · computer: ${activeAgent.mausbotComputer}` : ""}`,
+                  },
+                ],
+                routingReason: `OpenMausBot Harness (${mbRes.modelUsed})`,
+              };
+            }
+          }
+        }
+      } catch {
+        // fall through to Muda AI Gateway
+      }
+    }
+
+    if (!executedOnMausBot) {
+      gatewayRes = await invokeMudaGateway({
+        organizationId: orgId,
+        organizationName: auth.organization.name,
+        workspaceId: workspace.id,
+        sessionId: session.id,
+        agentId: activeAgent?.id ?? null,
+        writePolicy: activeAgent?.writePolicy ?? "APPROVAL_REQUIRED",
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        modelId: effectiveModelId,
+        fallbackModelId: activeAgent?.fallbackModelId ?? null,
+        secondaryModelIds: agentSecondaryModels,
+        autoEconomyRouting:
+          body.modelId === "auto"
+            ? activeAgent?.autoEconomyRouting ?? true
+            : false,
+        systemPrompt,
+        messages: history,
+        sources,
+        agentName: activeAgent?.name ?? "Orquestrador MudaOS",
+        agentHandle: activeAgent?.handle ?? "orquestrador",
+        isOrchestrator,
+        skillsUsed,
+        appsUsed,
+        temperature: activeAgent?.temperature ?? 0.5,
+        enableTools: true,
+      });
+    }
+
+    // TypeScript definite assignment guarantee
+    gatewayRes = gatewayRes!;
 
     const metadataPayload = {
       sources: sources.map((s) => ({

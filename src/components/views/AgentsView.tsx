@@ -83,6 +83,12 @@ export function AgentsView({
   );
   const [autoEconomyRouting, setAutoEconomyRouting] = useState(true);
   const [pmariaTarget, setPmariaTarget] = useState<"COMPANY" | "PERSONAL" | "BOTH">("COMPANY");
+  const [executionEngine, setExecutionEngine] = useState<
+    "MUDA_GATEWAY" | "OPENMAUSBOT"
+  >("MUDA_GATEWAY");
+  const [mausbotComputer, setMausbotComputer] = useState<
+    "none" | "local" | "vm" | "cloud" | "browser"
+  >("none");
   const [memoryMarkdown, setMemoryMarkdown] = useState("");
   const [heartbeatMinutes, setHeartbeatMinutes] = useState<string>("");
   const [systemPrompt, setSystemPrompt] = useState("");
@@ -126,6 +132,8 @@ export function AgentsView({
     setSecondaryModelIds(["groq/llama-3.3-70b-versatile", "google/gemini-2.5-flash"]);
     setAutoEconomyRouting(true);
     setPmariaTarget("COMPANY");
+    setExecutionEngine("MUDA_GATEWAY");
+    setMausbotComputer("none");
     setMemoryMarkdown("");
     setHeartbeatMinutes("");
     setSystemPrompt("");
@@ -166,6 +174,13 @@ export function AgentsView({
     setAutoEconomyRouting(agent.autoEconomyRouting ?? true);
     setPmariaTarget(
       (agent.pmariaTarget as "COMPANY" | "PERSONAL" | "BOTH") || "COMPANY"
+    );
+    setExecutionEngine(
+      agent.executionEngine === "OPENMAUSBOT" ? "OPENMAUSBOT" : "MUDA_GATEWAY"
+    );
+    setMausbotComputer(
+      (agent.mausbotComputer as "none" | "local" | "vm" | "cloud" | "browser") ||
+        "none"
     );
     setMemoryMarkdown(agent.memoryMarkdown || "");
     setHeartbeatMinutes(
@@ -245,6 +260,9 @@ export function AgentsView({
           enabledAppIds: selectedApps,
           enabledSkillIds: selectedSkills,
           memoryMarkdown,
+          executionEngine,
+          mausbotComputer:
+            executionEngine === "OPENMAUSBOT" ? mausbotComputer : null,
           scheduleCron: scheduleCron || null,
           heartbeatMinutes: heartbeatMinutes ? Number(heartbeatMinutes) : null,
         }),
@@ -785,6 +803,14 @@ export function AgentsView({
 
                   {/* Governance & PMARIA Badges */}
                   <div className="mt-3 flex flex-wrap gap-1.5 text-[10px]">
+                    {agent.executionEngine === "OPENMAUSBOT" && (
+                      <span className="rounded-md border border-cyan-500/30 bg-cyan-500/15 px-2 py-0.5 font-bold text-cyan-300">
+                        Motor: OpenMausBot
+                        {agent.mausbotComputer && agent.mausbotComputer !== "none"
+                          ? ` · ${agent.mausbotComputer}`
+                          : ""}
+                      </span>
+                    )}
                     <span
                       className={`rounded-md px-2 py-0.5 font-bold ${
                         agent.pmariaTarget === "PERSONAL"
@@ -1258,6 +1284,61 @@ export function AgentsView({
                 </span>
               </span>
             </label>
+
+            {/* Motor de Execução: Muda AI Gateway vs OpenMausBot Harness */}
+            <div className="grid gap-3 rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-cyan-200">
+                  Motor de Execução
+                </label>
+                <select
+                  value={executionEngine}
+                  onChange={(e) =>
+                    setExecutionEngine(
+                      e.target.value as "MUDA_GATEWAY" | "OPENMAUSBOT"
+                    )
+                  }
+                  className="w-full rounded-lg border border-white/10 bg-black/50 px-2.5 py-2 text-xs text-white outline-none focus:border-cyan-400"
+                >
+                  <option value="MUDA_GATEWAY">
+                    Muda AI Gateway (APIs Cloud / Gratuitas)
+                  </option>
+                  <option value="OPENMAUSBOT">
+                    OpenMausBot Harness (CLIs locais + Computer Use)
+                  </option>
+                </select>
+                <p className="mt-1 text-[10px] text-zinc-400">
+                  No modo OpenMausBot, o agente roda no Harness local (:8799) com
+                  fallback automático para o Muda Gateway se estiver offline.
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-cyan-200">
+                  Computador do Bot (OpenMausBot)
+                </label>
+                <select
+                  value={mausbotComputer}
+                  disabled={executionEngine !== "OPENMAUSBOT"}
+                  onChange={(e) =>
+                    setMausbotComputer(
+                      e.target.value as
+                        | "none"
+                        | "local"
+                        | "vm"
+                        | "cloud"
+                        | "browser"
+                    )
+                  }
+                  className="w-full rounded-lg border border-white/10 bg-black/50 px-2.5 py-2 text-xs text-white outline-none focus:border-cyan-400 disabled:opacity-40"
+                >
+                  <option value="none">Apenas Chat / Ferramentas</option>
+                  <option value="browser">Navegador Embutido</option>
+                  <option value="local">Este Mac (Computer Use Local)</option>
+                  <option value="vm">VM Local Isolada</option>
+                  <option value="cloud">Cloud Desktop (Boat)</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           {/* PMARIA Structure Association */}

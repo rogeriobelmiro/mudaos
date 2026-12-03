@@ -39,6 +39,7 @@ export function MausBotView({ data, onRefresh }: MausBotViewProps) {
 
   // Sync MudaOS agent -> OpenMausBot
   const [creatingBotName, setCreatingBotName] = useState<string | null>(null);
+  const [syncingAction, setSyncingAction] = useState<string | null>(null);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -169,6 +170,38 @@ export function MausBotView({ data, onRefresh }: MausBotViewProps) {
       setError(err instanceof Error ? err.message : "Erro ao espelhar agente.");
     } finally {
       setCreatingBotName(null);
+    }
+  }
+
+  async function handleBulkSync(
+    action: "sync_to_mausbot" | "import_from_mausbot"
+  ) {
+    setSyncingAction(action);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mausbot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Erro na sincronização.");
+      if (action === "sync_to_mausbot") {
+        setNotice(
+          `Sincronização concluída: ${json.summary.created} criado(s), ${json.summary.linked} vinculado(s) no OpenMausBot.`
+        );
+      } else {
+        setNotice(
+          `Importação concluída: ${json.summary.imported} bot(s) importado(s) como agentes @handle no MudaOS.`
+        );
+      }
+      await fetchStatus();
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao sincronizar.");
+    } finally {
+      setSyncingAction(null);
     }
   }
 
@@ -480,15 +513,63 @@ export function MausBotView({ data, onRefresh }: MausBotViewProps) {
 
           {/* Right: Mirror MudaOS Agents into OpenMausBot */}
           <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-zinc-900/60 p-4">
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                Espelhar Agentes do MudaOS no OpenMausBot
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Envie um agente corporativo do MudaOS (com seu prompt e papel)
-                para rodar no motor local do OpenMausBot.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Sincronização Bidirecional MudaOS ↔ OpenMausBot
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Espelhe agentes corporativos para o OpenMausBot ou importe bots
+                  do OpenMausBot como agentes <code>@handle</code> no MudaOS.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleBulkSync("sync_to_mausbot")}
+                  disabled={!status?.harnessOnline || Boolean(syncingAction)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-40"
+                >
+                  {syncingAction === "sync_to_mausbot" && (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  )}
+                  Exportar Todos → OpenMausBot
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkSync("import_from_mausbot")}
+                  disabled={!status?.harnessOnline || Boolean(syncingAction)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-medium text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
+                >
+                  {syncingAction === "import_from_mausbot" && (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  )}
+                  Importar Bots → MudaOS
+                </button>
+              </div>
             </div>
+
+            {status?.connectors && status.connectors.length > 0 && (
+              <div className="rounded-xl border border-white/10 bg-black/30 p-3">
+                <p className="mb-1.5 text-[11px] font-medium text-zinc-300">
+                  Apps Conectados no OpenMausBot (Composio)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {status.connectors.map((c) => (
+                    <span
+                      key={c.slug}
+                      className={`rounded-md px-2 py-0.5 text-[10px] ${
+                        c.connected
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-white/5 text-zinc-400"
+                      }`}
+                    >
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="space-y-2 overflow-y-auto">
               {data.agents.map((agent) => (
                 <div

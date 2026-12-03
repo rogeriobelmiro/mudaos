@@ -148,6 +148,9 @@ export interface BootstrapData {
     enabledAppIdsJson: string;
     enabledSkillIdsJson: string;
     memoryMarkdown: string;
+    executionEngine?: string;
+    mausbotId?: string | null;
+    mausbotComputer?: string | null;
     scheduleCron: string | null;
     heartbeatMinutes: number | null;
     lastHeartbeatAt: string | null;

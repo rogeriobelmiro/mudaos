@@ -3,6 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext, slugify } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import {
+  ensureLinkedMausBotForAgent,
+  getMausBotStatus,
+  updateMausBotBot,
+} from "@/lib/mausbot-bridge";
 
 const agentSchema = z.object({
   id: z.string().optional(),
@@ -29,6 +34,12 @@ const agentSchema = z.object({
   enabledAppIds: z.array(z.string()).default([]),
   enabledSkillIds: z.array(z.string()).default([]),
   memoryMarkdown: z.string().optional(),
+  executionEngine: z.enum(["MUDA_GATEWAY", "OPENMAUSBOT"]).optional(),
+  mausbotId: z.string().optional().nullable(),
+  mausbotComputer: z
+    .enum(["none", "local", "vm", "cloud", "browser"])
+    .optional()
+    .nullable(),
   scheduleCron: z.string().optional().nullable(),
   heartbeatMinutes: z.number().int().min(1).max(10080).optional().nullable(),
 });
@@ -88,6 +99,15 @@ export async function POST(req: Request) {
           ...(body.memoryMarkdown !== undefined
             ? { memoryMarkdown: body.memoryMarkdown }
             : {}),
+          ...(body.executionEngine !== undefined
+            ? { executionEngine: body.executionEngine }
+            : {}),
+          ...(body.mausbotId !== undefined
+            ? { mausbotId: body.mausbotId || null }
+            : {}),
+          ...(body.mausbotComputer !== undefined
+            ? { mausbotComputer: body.mausbotComputer || null }
+            : {}),
           scheduleCron: body.scheduleCron || null,
           heartbeatMinutes: body.heartbeatMinutes ?? null,
         },
@@ -108,6 +128,26 @@ export async function POST(req: Request) {
           autonomyMode: updated.autonomyMode,
         },
       });
+
+      // Sync to OpenMausBot Harness if engine is OPENMAUSBOT and Harness is online
+      if (updated.executionEngine === "OPENMAUSBOT") {
+        try {
+          const mb = await getMausBotStatus();
+          if (mb.harnessOnline) {
+            const linked = await ensureLinkedMausBotForAgent(updated);
+            if (linked && !linked.created) {
+              await updateMausBotBot({
+                botId: linked.botId,
+                name: updated.name,
+                instructions: `[Agente MudaOS @${updated.handle} — ${updated.role}]\n\n${updated.systemPrompt}`,
+                computer: updated.mausbotComputer,
+              });
+            }
+          }
+        } catch {
+          // keep agent update resilient if Harness is offline
+        }
+      }
 
       return NextResponse.json({ ok: true, agent: updated });
     }
@@ -151,6 +191,9 @@ export async function POST(req: Request) {
         enabledAppIdsJson: JSON.stringify(body.enabledAppIds),
         enabledSkillIdsJson: JSON.stringify(body.enabledSkillIds),
         memoryMarkdown: body.memoryMarkdown || "",
+        executionEngine: body.executionEngine ?? "MUDA_GATEWAY",
+        mausbotId: body.mausbotId || null,
+        mausbotComputer: body.mausbotComputer || null,
         scheduleCron: body.scheduleCron || null,
         heartbeatMinutes: body.heartbeatMinutes ?? null,
       },
@@ -169,6 +212,17 @@ export async function POST(req: Request) {
         fallbackModelId: created.fallbackModelId,
       },
     });
+
+    if (created.executionEngine === "OPENMAUSBOT") {
+      try {
+        const mb = await getMausBotStatus();
+        if (mb.harnessOnline) {
+          await ensureLinkedMausBotForAgent(created);
+        }
+      } catch {
+        // keep agent creation resilient if Harness is offline
+      }
+    }
 
     return NextResponse.json({ ok: true, agent: created });
   } catch (err) {
