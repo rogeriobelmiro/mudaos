@@ -1,0 +1,378 @@
+@import "tailwindcss";
+
+:root {
+  /* Base defaults (Light fallback for browsers lacking light-dark()) */
+  --os-bg: #f6f8fb;
+  --os-surface: #ffffff;
+  --os-surface-2: #f1f5f9;
+  --os-fg: #0f172a;
+  --os-muted: #475569;
+  --os-border: rgba(15, 23, 42, 0.1);
+  --os-accent: #059669;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-track: #f1f5f9;
+
+  @media (prefers-color-scheme: dark) {
+    --os-bg: #090b10;
+    --os-surface: #0f131b;
+    --os-surface-2: #151b26;
+    --os-fg: #f4f4f5;
+    --os-muted: #94a3b8;
+    --os-border: rgba(255, 255, 255, 0.08);
+    --os-accent: #10b981;
+    --scrollbar-thumb: #2b3446;
+    --scrollbar-track: #0b0e14;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --os-bg: light-dark(#f6f8fb, #090b10);
+    --os-surface: light-dark(#ffffff, #0f131b);
+    --os-surface-2: light-dark(#f1f5f9, #151b26);
+    --os-fg: light-dark(#0f172a, #f4f4f5);
+    --os-muted: light-dark(#475569, #94a3b8);
+    --os-border: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.08));
+    --os-accent: light-dark(#059669, #10b981);
+    --scrollbar-thumb: light-dark(#cbd5e1, #2b3446);
+    --scrollbar-track: light-dark(#f1f5f9, #0b0e14);
+  }
+
+  /* Follow OS preference by default; mirror <meta name="color-scheme"> override */
+  color-scheme: light dark;
+  accent-color: var(--os-accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  background: var(--os-bg);
+  color: var(--os-fg);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+}
+
+/* Scrollbar fallback for browsers lacking scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Native <dialog> modal styling & scroll containment (Modern Web Guidance) */
+dialog.muda-dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--os-border);
+  border-radius: 1rem;
+  background: var(--os-surface);
+  color: var(--os-fg);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.32);
+  max-width: min(680px, calc(100vw - 2rem));
+  max-height: min(88dvh, 840px);
+  width: 100%;
+  overflow: hidden;
+}
+
+dialog.muda-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.muda-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive accessible data tables (Modern Web Guidance) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 72dvh);
+  container-type: inline-size;
+  border: 1px solid var(--os-border);
+  border-radius: 0.85rem;
+  background: var(--os-surface);
+}
+
+.table-wrapper table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+.table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--os-surface-2);
+}
+
+.table-wrapper th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--os-muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--os-border);
+  white-space: nowrap;
+}
+
+.table-wrapper td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--os-border);
+  color: var(--os-fg);
+  vertical-align: top;
+}
+
+.table-wrapper tbody tr:hover td {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+/* ==========================================================================
+   Executive Light Mode Adaptation (Explicit Light OR System Light)
+   Applies crisp WCAG-accessible surfaces, borders, text and badges across
+   every MudaOS screen without duplicating component markup.
+   ========================================================================== */
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  --lm-active: 1;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) {
+    --lm-active: 1;
+  }
+}
+
+/* Explicit Light Mode Override */
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#090b10\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#090b10\]\/90 {
+  background-color: #f4f7fb !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0b0e15\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0b0e15\]\/90,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0c1017\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0d1119\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0d121a\] {
+  background-color: #f8fafc !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0f131b\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0f131b\]\/90,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0f131b\]\/95,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#0f141e\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#111622\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#121722\],
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-\[\#141a26\] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-black\/30,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-black\/35,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-black\/40,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-black\/50,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-black\/60 {
+  background-color: #f1f5f9 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-white\/5,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-white\/6,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-white\/8,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-white\/10,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-white\/\[0\.02\] {
+  background-color: #eef2f7 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .via-\[\#0f131b\] {
+  --tw-gradient-via: #ffffff !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .border-white\/6,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .border-white\/8,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .border-white\/10,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .border-white\/12,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .border-white\/15 {
+  border-color: #dbe3ee !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-white,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-zinc-100 {
+  color: #0f172a !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-zinc-200 {
+  color: #1e293b !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-zinc-300 {
+  color: #334155 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-zinc-400 {
+  color: #475569 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-zinc-500 {
+  color: #64748b !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-emerald-200,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-emerald-300,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-emerald-400 {
+  color: #047857 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-amber-100,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-amber-200,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-amber-300,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-amber-400 {
+  color: #b45309 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-violet-200,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-violet-300,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-violet-400 {
+  color: #6d28d9 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-sky-100,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-sky-200,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-sky-300,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-sky-400 {
+  color: #0369a1 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-red-200,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .text-red-300 {
+  color: #b91c1c !important;
+}
+/* Keep solid colored buttons legible in Light Mode */
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bg-violet-500.text-white {
+  color: #ffffff !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:bg-white\/5:hover,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:bg-white\/10:hover,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:bg-white\/\[0\.05\]:hover {
+  background-color: #e2e8f0 !important;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:text-white:hover,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:text-zinc-100:hover,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .hover\:text-zinc-200:hover {
+  color: #0f172a !important;
+}
+
+/* System Light Mode (when OS is Light and user has NOT pinned Dark) */
+@media (prefers-color-scheme: light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#090b10\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#090b10\]\/90 {
+    background-color: #f4f7fb !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0b0e15\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0b0e15\]\/90,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0c1017\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0d1119\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0d121a\] {
+    background-color: #f8fafc !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0f131b\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0f131b\]\/90,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0f131b\]\/95,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#0f141e\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#111622\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#121722\],
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-\[\#141a26\] {
+    background-color: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-black\/30,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-black\/35,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-black\/40,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-black\/50,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-black\/60 {
+    background-color: #f1f5f9 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-white\/5,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-white\/6,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-white\/8,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-white\/10,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-white\/\[0\.02\] {
+    background-color: #eef2f7 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .via-\[\#0f131b\] {
+    --tw-gradient-via: #ffffff !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .border-white\/6,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .border-white\/8,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .border-white\/10,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .border-white\/12,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .border-white\/15 {
+    border-color: #dbe3ee !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-white,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-zinc-100 {
+    color: #0f172a !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-zinc-200 {
+    color: #1e293b !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-zinc-300 {
+    color: #334155 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-zinc-400 {
+    color: #475569 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-zinc-500 {
+    color: #64748b !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-emerald-200,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-emerald-300,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-emerald-400 {
+    color: #047857 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-amber-100,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-amber-200,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-amber-300,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-amber-400 {
+    color: #b45309 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-violet-200,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-violet-300,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-violet-400 {
+    color: #6d28d9 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-sky-100,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-sky-200,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-sky-300,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-sky-400 {
+    color: #0369a1 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-red-200,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .text-red-300 {
+    color: #b91c1c !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bg-violet-500.text-white {
+    color: #ffffff !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:bg-white\/5:hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:bg-white\/10:hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:bg-white\/\[0\.05\]:hover {
+    background-color: #e2e8f0 !important;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:text-white:hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:text-zinc-100:hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .hover\:text-zinc-200:hover {
+    color: #0f172a !important;
+  }
+}

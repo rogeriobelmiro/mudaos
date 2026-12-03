@@ -1,0 +1,474 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  avatarColor  String   @default("#6366f1")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships  OrganizationMember[]
+  chatSessions ChatSession[]
+}
+
+model Organization {
+  id                 String   @id @default(cuid())
+  name               String
+  slug               String   @unique
+  cnpj               String?
+  industry           String   @default("Tecnologia & Serviços")
+  brandColor         String   @default("#10b981")
+  plan               String   @default("GROWTH") // STARTER | GROWTH | ENTERPRISE
+  creditBalance      Int      @default(5000)
+  monthlyCreditLimit Int      @default(10000)
+  privacyPolicy      String   @default("Zero retenção em modelos externos; custódia de arquivos na nuvem privada da empresa (BYOS).")
+  driveProvider      String   @default("GOOGLE_DRIVE") // GOOGLE_DRIVE | LOCAL_VAULT
+  driveRootFolderId  String?
+  driveRootFolderUrl String?
+  driveConnected     Boolean  @default(false)
+  pmariaConfigJson   String   @default("[]")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  teams              Team[]
+  members            OrganizationMember[]
+  workspaces         Workspace[]
+  projects           Project[]
+  pmariaStructures   PmariaStructure[]
+  brainEntries       BrainEntry[]
+  agents             Agent[]
+  agentRuns          AgentRun[]
+  libraryItems       SkillLibraryItem[]
+  appConnections     AppConnection[]
+  workflows          Workflow[]
+  workflowRuns       WorkflowRun[]
+  vaultSecrets       VaultSecret[]
+  chatSessions       ChatSession[]
+  pendingApprovals   PendingApproval[]
+  creditTransactions CreditTransaction[]
+  auditLogs          AuditLog[]
+}
+
+model Team {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String   @default("")
+  color          String   @default("#3b82f6")
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      OrganizationMember[]
+  workspaces   Workspace[]
+  agents       Agent[]
+  libraryItems SkillLibraryItem[]
+  workflows    Workflow[]
+
+  @@unique([organizationId, slug])
+}
+
+model OrganizationMember {
+  id                   String   @id @default(cuid())
+  organizationId       String
+  userId               String
+  teamId               String?
+  jobTitle             String   @default("Colaborador")
+  role                 String   @default("MEMBER") // OWNER | ADMIN | MANAGER | MEMBER | VIEWER
+  monthlyCreditCap     Int?
+  creditsUsedThisMonth Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, userId])
+}
+
+model Workspace {
+  id             String   @id @default(cuid())
+  organizationId String
+  teamId         String?
+  name           String
+  slug           String
+  description    String   @default("")
+  icon           String   @default("layers")
+  color          String   @default("#10b981")
+  systemPrompt   String   @default("")
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  projects     Project[]
+  brainEntries BrainEntry[]
+  agents       Agent[]
+  workflows    Workflow[]
+  chatSessions ChatSession[]
+
+  @@unique([organizationId, slug])
+}
+
+model Project {
+  id             String   @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  name           String
+  description    String   @default("")
+  status         String   @default("ACTIVE") // ACTIVE | PAUSED | ARCHIVED
+  instructions   String   @default("")
+  pmariaFolder   String   @default("01_Projetos")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brainEntries BrainEntry[]
+  chatSessions ChatSession[]
+}
+
+model PmariaStructure {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  ownerUserId        String? // null = PMARIA da Empresa; userId = PMARIA Pessoal privada deste usuário
+  kind               String    @default("COMPANY") // COMPANY | PERSONAL
+  name               String
+  sourceType         String    @default("GOOGLE_DRIVE") // GOOGLE_DRIVE | LOCAL_SYNCED_FOLDER | BROWSER_IMPORT | MANUAL
+  rootPathOrUrl      String?
+  driveFolderId      String?
+  foldersJson        String    @default("[]")
+  instructionSummary String    @default("")
+  importedFileCount  Int       @default(0)
+  lastScannedAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brainEntries BrainEntry[]
+  agents       Agent[]
+
+  @@index([organizationId, kind, ownerUserId])
+}
+
+model BrainEntry {
+  id                String   @id @default(cuid())
+  organizationId    String
+  pmariaStructureId String?
+  ownerUserId       String? // null = compartilhado empresa; userId = privado na PMARIA pessoal
+  workspaceId       String?
+  projectId         String?
+  createdById       String?
+  scope             String   @default("COMPANY") // COMPANY | WORKSPACE | PROJECT | PERSONAL
+  pmariaCode        String   @default("P") // P | M | A | R | I | A2
+  folderPath        String   @default("01_Projetos")
+  relativePath      String?
+  title             String
+  sourceType        String   @default("NOTE") // NOTE | UPLOAD | GOOGLE_DRIVE | AGENT_REPORT | PMARIA_IMPORT
+  externalFileId    String?
+  mimeType          String   @default("text/markdown")
+  content           String
+  tags              String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  pmariaStructure PmariaStructure? @relation(fields: [pmariaStructureId], references: [id], onDelete: SetNull)
+  workspace       Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  project         Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  chunks          BrainChunk[]
+}
+
+model BrainChunk {
+  id             String @id @default(cuid())
+  entryId        String
+  organizationId String
+  chunkIndex     Int
+  content        String
+  keywords       String @default("")
+
+  entry BrainEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model Agent {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  workspaceId         String?
+  teamId              String?
+  createdById         String?
+  name                String
+  handle              String
+  role                String
+  description         String   @default("")
+  avatarColor         String   @default("#10b981")
+  category            String   @default("CUSTOM") // MANAGED | CUSTOM
+  visibility          String   @default("COMPANY") // PRIVATE | TEAM | COMPANY
+  autonomyMode        String   @default("AUTONOMOUS") // COPILOT | SEMI_AUTONOMOUS | AUTONOMOUS
+  writePolicy         String   @default("APPROVAL_REQUIRED") // READ_ONLY | APPROVAL_REQUIRED | AUTO_APPROVED
+  primaryModelId        String   @default("openrouter/llama-3.3-70b-free")
+  fallbackModelId       String?  @default("openai/gpt-4o-mini")
+  secondaryModelIdsJson String   @default("[]")
+  autoEconomyRouting    Boolean  @default(true)
+  temperature           Float    @default(0.4)
+  brainScope          String   @default("COMPANY") // COMPANY | WORKSPACE | PROJECT
+  pmariaTarget        String   @default("COMPANY") // COMPANY | PERSONAL | BOTH
+  pmariaStructureId   String?
+  systemPrompt        String
+  enabledAppIdsJson   String   @default("[]")
+  enabledSkillIdsJson String   @default("[]")
+  memoryMarkdown      String   @default("")
+  scheduleCron        String?
+  heartbeatMinutes    Int?
+  lastHeartbeatAt     DateTime?
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  pmariaStructure PmariaStructure? @relation(fields: [pmariaStructureId], references: [id], onDelete: SetNull)
+  workspace       Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  team         Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  runs         AgentRun[]
+  chatSessions ChatSession[]
+
+  @@unique([organizationId, handle])
+}
+
+model AgentRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  agentId           String
+  triggeredById     String?
+  objective         String
+  status            String    @default("RUNNING") // RUNNING | AWAITING_APPROVAL | COMPLETED | FAILED
+  modelUsed         String
+  modelTier         String    @default("FREE") // FREE | PAID | DEMO
+  creditsCharged    Int       @default(0)
+  outputSummary     String    @default("")
+  pendingActionJson String?
+  startedAt         DateTime  @default(now())
+  completedAt       DateTime?
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agent        Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  steps        AgentRunStep[]
+}
+
+model AgentRunStep {
+  id        String   @id @default(cuid())
+  runId     String
+  stepOrder Int
+  stepType  String // PLAN | BRAIN_SEARCH | APP_TOOL | LLM_SYNTHESIS | APPROVAL_GATE | SAVE_BRAIN
+  title     String
+  detail    String
+  status    String   @default("DONE") // DONE | WAITING | ERROR
+  createdAt DateTime @default(now())
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+}
+
+model SkillLibraryItem {
+  id             String   @id @default(cuid())
+  organizationId String
+  teamId         String?
+  createdById    String?
+  kind           String   @default("SKILL") // SKILL | PLAYBOOK | ROUTINE_TEMPLATE | AGENT_TEMPLATE
+  title          String
+  slug           String
+  summary        String
+  content        String
+  tags           String   @default("")
+  visibility     String   @default("COMPANY") // PRIVATE | TEAM | COMPANY
+  usageCount     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, slug])
+}
+
+model AppConnection {
+  id             String    @id @default(cuid())
+  organizationId String
+  providerKey    String // google-drive | google-workspace | slack | whatsapp | notion | hubspot | rdstation | jira | github | webhook | mcp-server
+  name           String
+  category       String    @default("PRODUCTIVITY") // STORAGE | COMMUNICATION | CRM | DEV | PRODUCTIVITY | MCP | WEBHOOK
+  status         String    @default("SANDBOX") // CONNECTED | DISCONNECTED | SANDBOX
+  permissionMode String    @default("ACTION_WITH_APPROVAL") // READ_ONLY | ACTION_WITH_APPROVAL | FULL_AUTO
+  configJson     String    @default("{}")
+  vaultSecretId  String?
+  toolsJson      String    @default("[]")
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Workflow {
+  id             String    @id @default(cuid())
+  organizationId String
+  workspaceId    String?
+  teamId         String?
+  createdById    String?
+  name           String
+  description    String    @default("")
+  kind           String    @default("WORKFLOW") // WORKFLOW | ROUTINE | VIGIA
+  visibility     String    @default("COMPANY") // PRIVATE | TEAM | COMPANY
+  triggerType    String    @default("MANUAL") // MANUAL | SCHEDULE | WEBHOOK | EVENT
+  scheduleExpr   String?
+  stepsJson      String    @default("[]")
+  isActive       Boolean   @default(true)
+  lastRunAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace    Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  team         Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  runs         WorkflowRun[]
+}
+
+model WorkflowRun {
+  id             String    @id @default(cuid())
+  organizationId String
+  workflowId     String
+  triggeredById  String?
+  status         String    @default("RUNNING") // RUNNING | AWAITING_APPROVAL | COMPLETED | FAILED
+  logsJson       String    @default("[]")
+  creditsCharged Int       @default(0)
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow     Workflow     @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+model VaultSecret {
+  id             String    @id @default(cuid())
+  organizationId String
+  createdById    String?
+  name           String
+  keySlug        String
+  category       String    @default("LLM_PROVIDER") // LLM_PROVIDER | APP_OAUTH | WEBHOOK | MCP | CORPORATE
+  providerKey    String? // openai | anthropic | google | xai | openrouter | groq | ollama | google-drive | slack | whatsapp ...
+  encryptedValue String
+  iv             String
+  authTag        String
+  maskedPreview  String
+  lastRotatedAt  DateTime  @default(now())
+  lastUsedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, keySlug])
+}
+
+model ChatSession {
+  id             String   @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  projectId      String?
+  agentId        String?
+  userId         String
+  title          String
+  modelId        String   @default("auto")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  agent        Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     ChatMessage[]
+  approvals    PendingApproval[]
+}
+
+model PendingApproval {
+  id             String    @id @default(cuid())
+  organizationId String
+  sessionId      String?
+  requestedById  String?
+  agentHandle    String
+  appProviderKey String
+  appName        String
+  toolName       String
+  actionSummary  String
+  payloadJson    String    @default("{}")
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED | EXECUTED | FAILED
+  executionLog   String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session      ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, createdAt])
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  sessionId      String
+  role           String // user | assistant | system
+  content        String
+  modelUsed      String?
+  modelTier      String? // FREE | PAID | DEMO
+  agentHandle    String?
+  sourcesJson    String?
+  creditsCharged Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model CreditTransaction {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String?
+  workspaceId    String?
+  agentId        String?
+  kind           String // GRANT | CHAT_USAGE | AGENT_RUN | WORKFLOW_RUN
+  modelId        String?
+  modelTier      String   @default("FREE") // FREE | PAID | DEMO
+  amount         Int
+  description    String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  actorUserId    String?
+  actorName      String
+  action         String
+  resourceType   String
+  resourceId     String?
+  severity       String   @default("INFO") // INFO | SENSITIVE | CRITICAL
+  justification  String?
+  metadataJson   String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}

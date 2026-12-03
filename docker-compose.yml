@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mudaos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mudaos
+      POSTGRES_PASSWORD: mudaos_dev_password
+      POSTGRES_DB: mudaos
+    ports:
+      - "5432:5432"
+    volumes:
+      - mudaos_pgdata:/var/lib/postgresql/data
+
+volumes:
+  mudaos_pgdata:
