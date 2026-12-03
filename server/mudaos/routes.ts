@@ -3,21 +3,77 @@ import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import {
   appendAudit,
   createVaultSecret,
+  deleteLibraryItem,
   deletePmariaEntry,
   deleteVaultSecret,
+  deleteWatcher,
   exportAuditCsv,
   getCompany,
   getPmaria,
+  incrementLibraryUsage,
   listAuditLogs,
+  listLibraryItems,
   listVaultSecrets,
+  listWatchers,
+  markWatcherRun,
   PMARIA_FOLDERS,
   revealVaultSecret,
   saveCompany,
   savePmaria,
   scanLocalPmariaFolder,
   searchPmaria,
+  toggleWatcher,
+  upsertLibraryItem,
   upsertPmariaEntry,
+  upsertWatcher,
 } from "./store.ts";
+
+function localOrigin(ctx: RouteContext): string {
+  const host = ctx.req.headers.host;
+  if (host) return `http://${host}`;
+  return `http://127.0.0.1:${process.env.OMB_PORT || 8799}`;
+}
+
+async function dispatchToMudaBot(ctx: RouteContext, botId: string, text: string): Promise<{ ok: boolean; botName: string; detail: string }> {
+  const base = localOrigin(ctx);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (ctx.req.headers.cookie) headers.cookie = String(ctx.req.headers.cookie);
+  if (ctx.req.headers.authorization) headers.authorization = String(ctx.req.headers.authorization);
+
+  let targetBotId = botId.trim();
+  let targetBotName = "MudaBot";
+  let targetThreadId: string | undefined;
+
+  const listRes = await fetch(`${base}/api/bots?messages=0`, { headers, signal: AbortSignal.timeout(4000) });
+  if (listRes.ok) {
+    const listData = (await listRes.json()) as { bots?: Array<{ id: string; name: string; threadId?: string }> };
+    const bots = listData.bots ?? [];
+    const chosen = (targetBotId ? bots.find((b) => b.id === targetBotId) : undefined) ?? bots[0];
+    if (chosen) {
+      targetBotId = chosen.id;
+      targetBotName = chosen.name;
+      targetThreadId = chosen.threadId;
+    }
+  }
+
+  if (!targetBotId) {
+    return { ok: false, botName: targetBotName, detail: "Nenhum bot disponível no MudaBot." };
+  }
+
+  const sendRes = await fetch(`${base}/api/bots/${encodeURIComponent(targetBotId)}/messages`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ text, ...(targetThreadId ? { threadId: targetThreadId } : {}) }),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!sendRes.ok) {
+    const errText = await sendRes.text().catch(() => "");
+    return { ok: false, botName: targetBotName, detail: `HTTP ${sendRes.status}${errText ? `: ${errText.slice(0, 120)}` : ""}` };
+  }
+
+  return { ok: true, botName: targetBotName, detail: `Missão enviada ao bot "${targetBotName}".` };
+}
 
 function actorLabel(ctx: RouteContext): string {
   if (ctx.auth.kind === "session") {
@@ -36,12 +92,16 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const pmaria = getPmaria();
       const vaultSecrets = listVaultSecrets();
       const auditLogs = listAuditLogs(100);
+      const libraryItems = listLibraryItems();
+      const watchers = listWatchers();
       return json(res, 200, {
         company,
         pmaria,
         pmariaFolders: PMARIA_FOLDERS,
         vaultSecrets,
         auditLogs,
+        libraryItems,
+        watchers,
       });
     }
 
@@ -224,6 +284,152 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       });
       res.end(csv);
       return;
+    }
+
+    if (method === "POST" && path === "/api/mudaos/library") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      const content = String(body.content ?? "").trim();
+      if (!title || !content) return json(res, 400, { error: "Título e conteúdo são obrigatórios." });
+      const kind = (["SKILL", "PLAYBOOK", "ROUTINE_TEMPLATE"].includes(String(body.kind))
+        ? String(body.kind)
+        : "SKILL") as "SKILL" | "PLAYBOOK" | "ROUTINE_TEMPLATE";
+      const tags = Array.isArray(body.tags)
+        ? body.tags.map(String)
+        : String(body.tags ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      const item = upsertLibraryItem({
+        id: typeof body.id === "string" ? body.id : undefined,
+        kind,
+        title,
+        description: String(body.description ?? ""),
+        content,
+        tags,
+      });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: body.id ? "LIBRARY_ITEM_UPDATED" : "LIBRARY_ITEM_CREATED",
+        resourceType: "LIBRARY",
+        resourceId: item.id,
+        severity: "INFO",
+        detail: `[${item.kind}] ${item.title}`,
+      });
+      return json(res, 200, { item });
+    }
+
+    if (method === "DELETE" && path === "/api/mudaos/library") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!id) return json(res, 400, { error: "ID obrigatório." });
+      const ok = deleteLibraryItem(id);
+      if (ok) {
+        appendAudit({ actor: actorLabel(ctx), action: "LIBRARY_ITEM_DELETED", resourceType: "LIBRARY", resourceId: id, severity: "SENSITIVE", detail: `Item de biblioteca ${id} removido.` });
+      }
+      return json(res, 200, { ok });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/library/apply") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const id = String(body.id ?? "").trim();
+      const target = body.target === "BOT" ? "BOT" : "PMARIA";
+      const item = incrementLibraryUsage(id);
+      if (!item) return json(res, 404, { error: "Item da biblioteca não encontrado." });
+
+      if (target === "PMARIA") {
+        const entry = upsertPmariaEntry({
+          kind: "COMPANY",
+          folderPath: "04_Recursos_e_Rotinas",
+          title: item.title,
+          content: item.content,
+          tags: item.tags,
+        });
+        appendAudit({ actor: actorLabel(ctx), action: "LIBRARY_APPLIED_PMARIA", resourceType: "LIBRARY", resourceId: item.id, severity: "INFO", detail: `Skill "${item.title}" copiada para PMARIA 04_Recursos_e_Rotinas.` });
+        return json(res, 200, { ok: true, entry });
+      }
+
+      const dispatch = await dispatchToMudaBot(
+        ctx,
+        String(body.botId ?? ""),
+        `[MudaOS Skill: ${item.title}]\n${item.content}`,
+      );
+      if (!dispatch.ok) return json(res, 502, { error: dispatch.detail });
+      appendAudit({ actor: actorLabel(ctx), action: "LIBRARY_DISPATCHED_BOT", resourceType: "LIBRARY", resourceId: item.id, severity: "INFO", detail: `Skill "${item.title}" enviada ao bot "${dispatch.botName}".` });
+      return json(res, 200, { ok: true, detail: dispatch.detail });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/watchers") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const name = String(body.name ?? "").trim();
+      const objective = String(body.objective ?? "").trim();
+      if (!name || !objective) return json(res, 400, { error: "Nome e objetivo do vigia são obrigatórios." });
+      const item = upsertWatcher({
+        id: typeof body.id === "string" ? body.id : undefined,
+        name,
+        objective,
+        intervalMinutes: Number(body.intervalMinutes ?? 60),
+        pmariaFolder: String(body.pmariaFolder ?? "04_Recursos_e_Rotinas"),
+        botId: String(body.botId ?? ""),
+        botName: String(body.botName ?? "MudaBot"),
+        isActive: typeof body.isActive === "boolean" ? body.isActive : true,
+      });
+      appendAudit({ actor: actorLabel(ctx), action: "WATCHER_SAVED", resourceType: "WATCHER", resourceId: item.id, severity: "INFO", detail: `Vigia 24/7 "${item.name}" configurado (${item.intervalMinutes} min).` });
+      return json(res, 200, { watcher: item });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/watchers") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const id = String(body.id ?? "").trim();
+      const updated = toggleWatcher(id, Boolean(body.isActive));
+      if (!updated) return json(res, 404, { error: "Vigia não encontrado." });
+      appendAudit({ actor: actorLabel(ctx), action: updated.isActive ? "WATCHER_RESUMED" : "WATCHER_PAUSED", resourceType: "WATCHER", resourceId: id, severity: "INFO", detail: `Vigia "${updated.name}" ${updated.isActive ? "ativado" : "pausado"}.` });
+      return json(res, 200, { watcher: updated });
+    }
+
+    if (method === "DELETE" && path === "/api/mudaos/watchers") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!id) return json(res, 400, { error: "ID obrigatório." });
+      const ok = deleteWatcher(id);
+      if (ok) {
+        appendAudit({ actor: actorLabel(ctx), action: "WATCHER_DELETED", resourceType: "WATCHER", resourceId: id, severity: "SENSITIVE", detail: `Vigia ${id} removido.` });
+      }
+      return json(res, 200, { ok });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/watchers/run") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const id = String(body.id ?? "").trim();
+      const watcher = listWatchers().find((w) => w.id === id);
+      if (!watcher) return json(res, 404, { error: "Vigia não encontrado." });
+
+      const pmariaMatches = searchPmaria("", "COMPANY")
+        .filter((e) => e.folderPath === watcher.pmariaFolder)
+        .slice(0, 3)
+        .map((e) => `- ${e.title}: ${e.content.slice(0, 300)}`)
+        .join("\n");
+
+      const prompt = [
+        `[MudaOS Vigia 24/7: ${watcher.name}]`,
+        `Pasta PMARIA monitorada: ${watcher.pmariaFolder}`,
+        pmariaMatches ? `Contexto PMARIA:\n${pmariaMatches}` : "",
+        `Objetivo: ${watcher.objective}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const dispatch = await dispatchToMudaBot(ctx, watcher.botId, prompt);
+      const updated = markWatcherRun(
+        watcher.id,
+        dispatch.ok ? "DISPATCHED" : "ERROR",
+        dispatch.detail,
+      );
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: dispatch.ok ? "WATCHER_DISPATCHED" : "WATCHER_ERROR",
+        resourceType: "WATCHER",
+        resourceId: watcher.id,
+        severity: dispatch.ok ? "INFO" : "SENSITIVE",
+        detail: `Vigia "${watcher.name}": ${dispatch.detail}`,
+      });
+      if (!dispatch.ok) return json(res, 502, { error: dispatch.detail, watcher: updated });
+      return json(res, 200, { ok: true, watcher: updated, detail: dispatch.detail });
     }
 
     return json(res, 404, { error: "Endpoint MudaOS não encontrado." });

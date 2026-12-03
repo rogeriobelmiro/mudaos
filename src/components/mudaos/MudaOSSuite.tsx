@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   Building2,
   Database,
   Download,
@@ -9,15 +10,20 @@ import {
   Layers,
   Loader2,
   Lock,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Workflow,
   X,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
+import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
   code: string;
@@ -72,6 +78,33 @@ interface AuditRecord {
   detail: string;
 }
 
+interface LibraryItem {
+  id: string;
+  kind: "SKILL" | "PLAYBOOK" | "ROUTINE_TEMPLATE";
+  title: string;
+  description: string;
+  content: string;
+  tags: string[];
+  usageCount: number;
+  updatedAt: string;
+}
+
+interface WatcherItem {
+  id: string;
+  name: string;
+  objective: string;
+  intervalMinutes: number;
+  pmariaFolder: string;
+  botId: string;
+  botName: string;
+  isActive: boolean;
+  lastRunAt: string | null;
+  lastStatus: "IDLE" | "DISPATCHED" | "ERROR";
+  lastSummary: string;
+  runCount: number;
+  updatedAt: string;
+}
+
 interface OverviewPayload {
   company: MudaCompany;
   pmaria: {
@@ -84,11 +117,15 @@ interface OverviewPayload {
   pmariaFolders: PmariaFolderDef[];
   vaultSecrets: PublicVaultSecret[];
   auditLogs: AuditRecord[];
+  libraryItems: LibraryItem[];
+  watchers: WatcherItem[];
 }
 
-type TabId = "pmaria" | "vault" | "company" | "audit";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit";
 
 export function MudaOSSuite() {
+  const { state: mudaBotState } = useStore();
+  const availableBots = mudaBotState.bots.filter((b) => !b.hidden);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabId>("pmaria");
   const [data, setData] = useState<OverviewPayload | null>(null);
@@ -125,6 +162,21 @@ export function MudaOSSuite() {
   const [newTeamLead, setNewTeamLead] = useState("");
   const [newWsName, setNewWsName] = useState("");
   const [newWsDesc, setNewWsDesc] = useState("");
+
+  const [libKind, setLibKind] = useState<LibraryItem["kind"]>("SKILL");
+  const [libTitle, setLibTitle] = useState("");
+  const [libDesc, setLibDesc] = useState("");
+  const [libContent, setLibContent] = useState("");
+  const [libTags, setLibTags] = useState("");
+  const [savingLib, setSavingLib] = useState(false);
+
+  const [watchName, setWatchName] = useState("");
+  const [watchObjective, setWatchObjective] = useState("");
+  const [watchInterval, setWatchInterval] = useState("60");
+  const [watchFolder, setWatchFolder] = useState("04_Recursos_e_Rotinas");
+  const [watchBotId, setWatchBotId] = useState("");
+  const [savingWatch, setSavingWatch] = useState(false);
+  const [runningWatchId, setRunningWatchId] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -343,6 +395,136 @@ export function MudaOSSuite() {
     }
   }
 
+  async function handleSaveLibrary(e: React.FormEvent) {
+    e.preventDefault();
+    if (!libTitle.trim() || !libContent.trim()) return;
+    setSavingLib(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await serverFetch("/api/mudaos/library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: libKind,
+          title: libTitle.trim(),
+          description: libDesc.trim(),
+          content: libContent.trim(),
+          tags: libTags,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao salvar item.");
+      setLibTitle("");
+      setLibDesc("");
+      setLibContent("");
+      setLibTags("");
+      setNotice("Item salvo na Biblioteca Compartilhada.");
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar item.");
+    } finally {
+      setSavingLib(false);
+    }
+  }
+
+  async function handleApplyLibrary(id: string, target: "PMARIA" | "BOT") {
+    setError(null);
+    setNotice(null);
+    try {
+      const bot = availableBots[0];
+      const res = await serverFetch("/api/mudaos/library/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, target, botId: bot?.id ?? "" }),
+      });
+      const json = (await res.json()) as { error?: string; detail?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao aplicar skill.");
+      setNotice(
+        target === "PMARIA"
+          ? "Skill aplicada na pasta 04_Recursos_e_Rotinas do Brain PMARIA."
+          : json.detail || "Skill enviada para execução no MudaBot.",
+      );
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao aplicar skill.");
+    }
+  }
+
+  async function handleDeleteLibrary(id: string) {
+    await serverFetch(`/api/mudaos/library?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadOverview();
+  }
+
+  async function handleCreateWatcher(e: React.FormEvent) {
+    e.preventDefault();
+    if (!watchName.trim() || !watchObjective.trim()) return;
+    setSavingWatch(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const chosenBot = availableBots.find((b) => b.id === watchBotId) ?? availableBots[0];
+      const res = await serverFetch("/api/mudaos/watchers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: watchName.trim(),
+          objective: watchObjective.trim(),
+          intervalMinutes: Number(watchInterval) || 60,
+          pmariaFolder: watchFolder,
+          botId: chosenBot?.id ?? "",
+          botName: chosenBot?.name ?? "MudaBot",
+          isActive: true,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao criar vigia.");
+      setWatchName("");
+      setWatchObjective("");
+      setNotice("Vigia 24/7 criado e vinculado ao MudaBot.");
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao criar vigia.");
+    } finally {
+      setSavingWatch(false);
+    }
+  }
+
+  async function handleToggleWatcher(id: string, isActive: boolean) {
+    await serverFetch("/api/mudaos/watchers", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, isActive }),
+    });
+    await loadOverview();
+  }
+
+  async function handleRunWatcher(id: string) {
+    setRunningWatchId(id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await serverFetch("/api/mudaos/watchers/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const json = (await res.json()) as { error?: string; detail?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao disparar vigia.");
+      setNotice(json.detail || "Vigia disparado no MudaBot.");
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao disparar vigia.");
+    } finally {
+      setRunningWatchId(null);
+    }
+  }
+
+  async function handleDeleteWatcher(id: string) {
+    await serverFetch(`/api/mudaos/watchers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadOverview();
+  }
+
   const filteredEntries = (data?.pmaria.entries ?? []).filter((e) => {
     if (e.kind !== pmariaKind) return false;
     if (selectedFolder !== "ALL" && e.folderPath !== selectedFolder) return false;
@@ -418,6 +600,8 @@ export function MudaOSSuite() {
             <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-panel px-5 py-2.5">
               {[
                 { id: "pmaria" as const, label: "Brain PMARIA", icon: Database },
+                { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
+                { id: "watchers" as const, label: "Vigias 24/7", icon: Workflow },
                 { id: "vault" as const, label: "Cofre (AES-256)", icon: Lock },
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
@@ -629,6 +813,256 @@ export function MudaOSSuite() {
                       </button>
                     </form>
                   </div>
+                </div>
+              )}
+
+              {tab === "library" && (
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="space-y-2.5 lg:col-span-2">
+                    <h3 className="text-xs font-semibold text-ink">
+                      Biblioteca Compartilhada ({data?.libraryItems?.length ?? 0} itens)
+                    </h3>
+                    {(data?.libraryItems ?? []).length === 0 ? (
+                      <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
+                        Nenhum item na biblioteca ainda.
+                      </p>
+                    ) : (
+                      (data?.libraryItems ?? []).map((item) => (
+                        <div key={item.id} className="rounded-xl border border-hairline bg-card p-3.5">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
+                                  {item.kind}
+                                </span>
+                                <span className="text-xs font-semibold text-ink">{item.title}</span>
+                                <span className="text-[10px] text-ink-tertiary">usos: {item.usageCount}</span>
+                              </div>
+                              {item.description && (
+                                <p className="mt-1 text-[11px] text-ink-secondary">{item.description}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleApplyLibrary(item.id, "PMARIA")}
+                                className="rounded-lg border border-hairline bg-control px-2.5 py-1 text-[11px] text-ink hover:bg-ink/[0.06]"
+                              >
+                                Salvar no PMARIA
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleApplyLibrary(item.id, "BOT")}
+                                className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-ink hover:opacity-90"
+                              >
+                                <Send className="h-3 w-3" />
+                                Enviar ao Bot
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteLibrary(item.id)}
+                                className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                aria-label={`Remover ${item.title}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[11px] text-ink-secondary">
+                            {item.content}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={handleSaveLibrary}
+                    className="space-y-3 rounded-xl border border-hairline bg-card p-4"
+                  >
+                    <h3 className="text-xs font-semibold text-ink">Nova Skill / Playbook</h3>
+                    <select
+                      value={libKind}
+                      onChange={(e) => setLibKind(e.target.value as LibraryItem["kind"])}
+                      className={inputClass}
+                    >
+                      <option value="SKILL">Skill</option>
+                      <option value="PLAYBOOK">Playbook</option>
+                      <option value="ROUTINE_TEMPLATE">Template de Rotina</option>
+                    </select>
+                    <input
+                      required
+                      value={libTitle}
+                      onChange={(e) => setLibTitle(e.target.value)}
+                      placeholder="Título"
+                      className={inputClass}
+                    />
+                    <input
+                      value={libDesc}
+                      onChange={(e) => setLibDesc(e.target.value)}
+                      placeholder="Descrição curta"
+                      className={inputClass}
+                    />
+                    <textarea
+                      required
+                      rows={5}
+                      value={libContent}
+                      onChange={(e) => setLibContent(e.target.value)}
+                      placeholder="Instruções, passos ou prompt reutilizável..."
+                      className={inputClass}
+                    />
+                    <input
+                      value={libTags}
+                      onChange={(e) => setLibTags(e.target.value)}
+                      placeholder="Tags (separadas por vírgula)"
+                      className={inputClass}
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingLib}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Salvar na Biblioteca
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {tab === "watchers" && (
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="space-y-2.5 lg:col-span-2">
+                    <h3 className="text-xs font-semibold text-ink">
+                      Vigias & Rotinas 24/7 ({data?.watchers?.length ?? 0})
+                    </h3>
+                    {(data?.watchers ?? []).length === 0 ? (
+                      <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
+                        Nenhum vigia configurado ainda.
+                      </p>
+                    ) : (
+                      (data?.watchers ?? []).map((w) => (
+                        <div key={w.id} className="rounded-xl border border-hairline bg-card p-3.5">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                    w.isActive
+                                      ? "bg-success/15 text-success"
+                                      : "bg-control text-ink-tertiary"
+                                  }`}
+                                >
+                                  {w.isActive ? "ATIVO" : "PAUSADO"}
+                                </span>
+                                <span className="text-xs font-semibold text-ink">{w.name}</span>
+                                <span className="text-[10px] text-ink-tertiary">
+                                  a cada {w.intervalMinutes} min · {w.botName}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-ink-secondary">{w.objective}</p>
+                              <p className="mt-1 text-[10px] text-ink-tertiary">
+                                Pasta: {w.pmariaFolder} · Execuções: {w.runCount} · Último status: {w.lastStatus}
+                                {w.lastSummary ? ` (${w.lastSummary})` : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleRunWatcher(w.id)}
+                                disabled={runningWatchId === w.id}
+                                className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-accent-ink hover:opacity-90 disabled:opacity-50"
+                              >
+                                {runningWatchId === w.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Play className="h-3 w-3" />
+                                )}
+                                Executar Agora
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleWatcher(w.id, !w.isActive)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-[11px] text-ink hover:bg-ink/[0.06]"
+                              >
+                                {w.isActive ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                                {w.isActive ? "Pausar" : "Ativar"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteWatcher(w.id)}
+                                className="rounded p-1.5 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                aria-label={`Remover ${w.name}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={handleCreateWatcher}
+                    className="space-y-3 rounded-xl border border-hairline bg-card p-4"
+                  >
+                    <h3 className="text-xs font-semibold text-ink">Novo Vigia 24/7</h3>
+                    <input
+                      required
+                      value={watchName}
+                      onChange={(e) => setWatchName(e.target.value)}
+                      placeholder="Nome do vigia"
+                      className={inputClass}
+                    />
+                    <select
+                      value={watchBotId}
+                      onChange={(e) => setWatchBotId(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">Bot padrão do MudaBot</option>
+                      {availableBots.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={watchFolder}
+                      onChange={(e) => setWatchFolder(e.target.value)}
+                      className={inputClass}
+                    >
+                      {(data?.pmariaFolders ?? []).map((f) => (
+                        <option key={f.path} value={f.path}>
+                          {f.path} — {f.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={5}
+                      max={10080}
+                      value={watchInterval}
+                      onChange={(e) => setWatchInterval(e.target.value)}
+                      placeholder="Intervalo (minutos)"
+                      className={inputClass}
+                    />
+                    <textarea
+                      required
+                      rows={4}
+                      value={watchObjective}
+                      onChange={(e) => setWatchObjective(e.target.value)}
+                      placeholder="O que o vigia deve verificar e reportar..."
+                      className={inputClass}
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingWatch}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Criar Vigia 24/7
+                    </button>
+                  </form>
                 </div>
               )}
 

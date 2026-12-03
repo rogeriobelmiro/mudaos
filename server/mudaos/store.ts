@@ -88,11 +88,38 @@ export interface AuditRecord {
   timestamp: string;
   actor: string;
   action: string;
-  resourceType: "COMPANY" | "PMARIA" | "VAULT" | "AUDIT";
+  resourceType: "COMPANY" | "PMARIA" | "VAULT" | "AUDIT" | "LIBRARY" | "WATCHER";
   resourceId?: string;
   severity: "INFO" | "SENSITIVE" | "CRITICAL";
   justification?: string;
   detail: string;
+}
+
+export interface LibraryItem {
+  id: string;
+  kind: "SKILL" | "PLAYBOOK" | "ROUTINE_TEMPLATE";
+  title: string;
+  description: string;
+  content: string;
+  tags: string[];
+  usageCount: number;
+  updatedAt: string;
+}
+
+export interface WatcherItem {
+  id: string;
+  name: string;
+  objective: string;
+  intervalMinutes: number;
+  pmariaFolder: string;
+  botId: string;
+  botName: string;
+  isActive: boolean;
+  lastRunAt: string | null;
+  lastStatus: "IDLE" | "DISPATCHED" | "ERROR";
+  lastSummary: string;
+  runCount: number;
+  updatedAt: string;
 }
 
 function mudaosDir(): string {
@@ -458,4 +485,170 @@ export function exportAuditCsv(): string {
       .join(","),
   );
   return [header, ...body].join("\n");
+}
+
+function defaultLibrary(): LibraryItem[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "lib-seed-sla",
+      kind: "SKILL",
+      title: "Triagem de SLA & Saúde de Clientes",
+      description: "Checklist padronizado para identificar tickets sem resposta e risco de churn.",
+      content: "1. Consultar critérios de SLA na pasta 04_Recursos_e_Rotinas.\n2. Listar clientes sem resposta > 2h.\n3. Preparar resumo executivo com plano de ação.",
+      tags: ["sla", "operacoes", "triagem"],
+      usageCount: 0,
+      updatedAt: now,
+    },
+    {
+      id: "lib-seed-exec",
+      kind: "PLAYBOOK",
+      title: "Boletim Executivo Diário",
+      description: "Formato padrão de relatório diário para liderança com pendências e decisões.",
+      content: "Entregue exatamente:\n- 3 prioridades do dia\n- 2 riscos ou gargalos\n- 1 decisão que precisa de aprovação humana",
+      tags: ["diretoria", "resumo", "playbook"],
+      usageCount: 0,
+      updatedAt: now,
+    },
+  ];
+}
+
+export function listLibraryItems(): LibraryItem[] {
+  return readJson<LibraryItem[]>(join(mudaosDir(), "library.json"), defaultLibrary);
+}
+
+export function upsertLibraryItem(input: {
+  id?: string;
+  kind: LibraryItem["kind"];
+  title: string;
+  description: string;
+  content: string;
+  tags: string[];
+}): LibraryItem {
+  const all = listLibraryItems();
+  const now = new Date().toISOString();
+  const idx = input.id ? all.findIndex((i) => i.id === input.id) : -1;
+  const item: LibraryItem = {
+    id: idx >= 0 ? all[idx].id : randomUUID(),
+    kind: input.kind,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    content: input.content,
+    tags: input.tags,
+    usageCount: idx >= 0 ? all[idx].usageCount : 0,
+    updatedAt: now,
+  };
+  if (idx >= 0) all[idx] = item;
+  else all.unshift(item);
+  writeJson(join(mudaosDir(), "library.json"), all);
+  return item;
+}
+
+export function incrementLibraryUsage(id: string): LibraryItem | null {
+  const all = listLibraryItems();
+  const found = all.find((i) => i.id === id);
+  if (!found) return null;
+  found.usageCount += 1;
+  found.updatedAt = new Date().toISOString();
+  writeJson(join(mudaosDir(), "library.json"), all);
+  return found;
+}
+
+export function deleteLibraryItem(id: string): boolean {
+  const all = listLibraryItems();
+  const next = all.filter((i) => i.id !== id);
+  if (next.length === all.length) return false;
+  writeJson(join(mudaosDir(), "library.json"), next);
+  return true;
+}
+
+function defaultWatchers(): WatcherItem[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "watch-seed-sla",
+      name: "Vigia de SLA & Pendências PMARIA",
+      objective: "Verificar pendências críticas nas pastas PMARIA e gerar boletim objetivo de alertas.",
+      intervalMinutes: 60,
+      pmariaFolder: "04_Recursos_e_Rotinas",
+      botId: "",
+      botName: "MudaBot",
+      isActive: false,
+      lastRunAt: null,
+      lastStatus: "IDLE",
+      lastSummary: "Aguardando primeira execução.",
+      runCount: 0,
+      updatedAt: now,
+    },
+  ];
+}
+
+export function listWatchers(): WatcherItem[] {
+  return readJson<WatcherItem[]>(join(mudaosDir(), "watchers.json"), defaultWatchers);
+}
+
+export function upsertWatcher(input: {
+  id?: string;
+  name: string;
+  objective: string;
+  intervalMinutes: number;
+  pmariaFolder: string;
+  botId: string;
+  botName: string;
+  isActive?: boolean;
+}): WatcherItem {
+  const all = listWatchers();
+  const now = new Date().toISOString();
+  const idx = input.id ? all.findIndex((w) => w.id === input.id) : -1;
+  const existing = idx >= 0 ? all[idx] : null;
+  const item: WatcherItem = {
+    id: existing ? existing.id : randomUUID(),
+    name: input.name.trim(),
+    objective: input.objective.trim(),
+    intervalMinutes: Math.max(5, Math.min(10080, input.intervalMinutes || 60)),
+    pmariaFolder: input.pmariaFolder || "04_Recursos_e_Rotinas",
+    botId: input.botId.trim(),
+    botName: input.botName.trim() || "MudaBot",
+    isActive: input.isActive ?? existing?.isActive ?? true,
+    lastRunAt: existing?.lastRunAt ?? null,
+    lastStatus: existing?.lastStatus ?? "IDLE",
+    lastSummary: existing?.lastSummary ?? "Aguardando primeira execução.",
+    runCount: existing?.runCount ?? 0,
+    updatedAt: now,
+  };
+  if (idx >= 0) all[idx] = item;
+  else all.unshift(item);
+  writeJson(join(mudaosDir(), "watchers.json"), all);
+  return item;
+}
+
+export function toggleWatcher(id: string, isActive: boolean): WatcherItem | null {
+  const all = listWatchers();
+  const found = all.find((w) => w.id === id);
+  if (!found) return null;
+  found.isActive = isActive;
+  found.updatedAt = new Date().toISOString();
+  writeJson(join(mudaosDir(), "watchers.json"), all);
+  return found;
+}
+
+export function markWatcherRun(id: string, status: "DISPATCHED" | "ERROR", summary: string): WatcherItem | null {
+  const all = listWatchers();
+  const found = all.find((w) => w.id === id);
+  if (!found) return null;
+  found.lastRunAt = new Date().toISOString();
+  found.lastStatus = status;
+  found.lastSummary = summary;
+  if (status === "DISPATCHED") found.runCount += 1;
+  found.updatedAt = found.lastRunAt;
+  writeJson(join(mudaosDir(), "watchers.json"), all);
+  return found;
+}
+
+export function deleteWatcher(id: string): boolean {
+  const all = listWatchers();
+  const next = all.filter((w) => w.id !== id);
+  if (next.length === all.length) return false;
+  writeJson(join(mudaosDir(), "watchers.json"), next);
+  return true;
 }
