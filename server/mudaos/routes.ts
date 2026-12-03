@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
+import { getMudaosSchedulerStatus } from "./scheduler.ts";
+import { syncGoogleDrivePmaria } from "./gdrive.ts";
+import { getPostgresStatus, syncTenantToPostgres } from "./pg-tenant.ts";
 import {
   appendAudit,
+  createOrSwitchTenant,
   createVaultSecret,
   deleteLibraryItem,
   deletePmariaEntry,
@@ -10,6 +14,7 @@ import {
   exportAuditCsv,
   getCompany,
   getPmaria,
+  getTenantRegistry,
   incrementLibraryUsage,
   listAuditLogs,
   listLibraryItems,
@@ -94,6 +99,9 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const auditLogs = listAuditLogs(100);
       const libraryItems = listLibraryItems();
       const watchers = listWatchers();
+      const scheduler = getMudaosSchedulerStatus();
+      const tenants = getTenantRegistry();
+      const postgres = getPostgresStatus();
       return json(res, 200, {
         company,
         pmaria,
@@ -102,6 +110,9 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         auditLogs,
         libraryItems,
         watchers,
+        scheduler,
+        tenants,
+        postgres,
       });
     }
 
@@ -140,6 +151,29 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         return json(res, 200, { company: saved });
       }
 
+      if (body.addMember && typeof body.addMember === "object") {
+        const m = body.addMember as Record<string, unknown>;
+        const name = String(m.name ?? "").trim();
+        const email = String(m.email ?? "").trim().toLowerCase();
+        if (!name || !email) return json(res, 400, { error: "Nome e e-mail do colaborador são obrigatórios." });
+        const role = (["OWNER", "ADMIN", "MEMBER", "AUDITOR"].includes(String(m.role))
+          ? String(m.role)
+          : "MEMBER") as "OWNER" | "ADMIN" | "MEMBER" | "AUDITOR";
+        current.members = current.members ?? [];
+        current.members.push({
+          id: randomUUID(),
+          name,
+          email,
+          role,
+          teamId: typeof m.teamId === "string" && m.teamId ? m.teamId : null,
+          monthlyCreditCap: Number(m.monthlyCreditCap ?? 5000) || 5000,
+          creditsUsed: 0,
+        });
+        const saved = saveCompany(current);
+        appendAudit({ actor: actorLabel(ctx), action: "MEMBER_ADDED", resourceType: "COMPANY", severity: "SENSITIVE", detail: `Colaborador "${name}" (${email}) adicionado com papel ${role}.` });
+        return json(res, 200, { company: saved });
+      }
+
       const updated = saveCompany({
         ...current,
         name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : current.name,
@@ -151,6 +185,55 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       });
       appendAudit({ actor: actorLabel(ctx), action: "COMPANY_UPDATED", resourceType: "COMPANY", severity: "INFO", detail: `Dados corporativos de "${updated.name}" atualizados.` });
       return json(res, 200, { company: updated });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/tenants") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const reg = createOrSwitchTenant({
+        id: typeof body.id === "string" ? body.id : undefined,
+        name: typeof body.name === "string" ? body.name : undefined,
+        plan: typeof body.plan === "string" ? body.plan : undefined,
+      });
+      const active = reg.tenants.find((t) => t.id === reg.activeTenantId) ?? reg.tenants[0]!;
+      const company = getCompany();
+      const pgSync = await syncTenantToPostgres({
+        tenant: active,
+        company: company as unknown as Record<string, unknown>,
+        members: company.members ?? [],
+        counts: {
+          pmaria: getPmaria().entries.length,
+          vault: listVaultSecrets().length,
+          library: listLibraryItems().length,
+          watchers: listWatchers().length,
+        },
+      });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: body.id ? "TENANT_SWITCHED" : "TENANT_CREATED",
+        resourceType: "COMPANY",
+        resourceId: active.id,
+        severity: "INFO",
+        detail: `Empresa ativa: "${active.name}" (${active.id}). PostgreSQL: ${pgSync.synced ? "sincronizado" : pgSync.error ?? "local"}.`,
+      });
+      return json(res, 200, { ok: true, tenants: reg, postgres: getPostgresStatus(), pgSync });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/postgres/sync") {
+      const reg = getTenantRegistry();
+      const active = reg.tenants.find((t) => t.id === reg.activeTenantId) ?? reg.tenants[0]!;
+      const company = getCompany();
+      const pgSync = await syncTenantToPostgres({
+        tenant: active,
+        company: company as unknown as Record<string, unknown>,
+        members: company.members ?? [],
+        counts: {
+          pmaria: getPmaria().entries.length,
+          vault: listVaultSecrets().length,
+          library: listLibraryItems().length,
+          watchers: listWatchers().length,
+        },
+      });
+      return json(res, pgSync.synced ? 200 : 502, { ...pgSync, postgres: getPostgresStatus() });
     }
 
     if (method === "GET" && path === "/api/mudaos/pmaria/search") {
@@ -214,6 +297,22 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         resourceType: "PMARIA",
         severity: "INFO",
         detail: `Varredura PMARIA (${kind}) em ${rootPath}: ${summary.imported} novos, ${summary.updated} atualizados.`,
+      });
+      return json(res, 200, { ok: true, summary, pmaria: getPmaria() });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/pmaria/gdrive") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const folderUrlOrId = String(body.folderUrlOrId ?? "").trim();
+      const kind = body.kind === "PERSONAL" ? "PERSONAL" : "COMPANY";
+      const summary = await syncGoogleDrivePmaria({ folderUrlOrId, kind });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "PMARIA_GDRIVE_SYNCED",
+        resourceType: "PMARIA",
+        resourceId: summary.folderId,
+        severity: "INFO",
+        detail: `Google Drive (${kind}) sincronizado: ${summary.imported} importados, ${summary.skipped} ignorados.`,
       });
       return json(res, 200, { ok: true, summary, pmaria: getPmaria() });
     }

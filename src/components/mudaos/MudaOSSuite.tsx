@@ -53,6 +53,7 @@ interface MudaCompany {
   privacyPolicy: string;
   teams: Array<{ id: string; name: string; description: string; lead: string }>;
   workspaces: Array<{ id: string; name: string; teamId: string | null; description: string; instructions: string }>;
+  members?: Array<{ id: string; name: string; email: string; role: string; monthlyCreditCap: number }>;
 }
 
 interface PublicVaultSecret {
@@ -119,6 +120,9 @@ interface OverviewPayload {
   auditLogs: AuditRecord[];
   libraryItems: LibraryItem[];
   watchers: WatcherItem[];
+  scheduler?: { running: boolean; lastTickAt: string | null; intervalSeconds: number };
+  tenants?: { activeTenantId: string; tenants: Array<{ id: string; name: string; slug: string; plan: string }> };
+  postgres?: { configured: boolean; connected: boolean; lastSyncedAt: string | null; error?: string };
 }
 
 type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit";
@@ -138,6 +142,8 @@ export function MudaOSSuite() {
   const [pmariaSearch, setPmariaSearch] = useState("");
   const [scanPath, setScanPath] = useState("");
   const [scanning, setScanning] = useState(false);
+  const [driveUrl, setDriveUrl] = useState("");
+  const [syncingDrive, setSyncingDrive] = useState(false);
   const [docTitle, setDocTitle] = useState("");
   const [docFolder, setDocFolder] = useState("01_Projetos");
   const [docContent, setDocContent] = useState("");
@@ -162,6 +168,11 @@ export function MudaOSSuite() {
   const [newTeamLead, setNewTeamLead] = useState("");
   const [newWsName, setNewWsName] = useState("");
   const [newWsDesc, setNewWsDesc] = useState("");
+  const [newTenantName, setNewTenantName] = useState("");
+  const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberRole, setNewMemberRole] = useState("MEMBER");
+  const [syncingPg, setSyncingPg] = useState(false);
 
   const [libKind, setLibKind] = useState<LibraryItem["kind"]>("SKILL");
   const [libTitle, setLibTitle] = useState("");
@@ -191,6 +202,7 @@ export function MudaOSSuite() {
       setCompanyBudget(String(json.company.monthlyCreditLimit));
       setCompanyPrivacy(json.company.privacyPolicy);
       setScanPath(pmariaKind === "COMPANY" ? json.pmaria.companyRootPath : json.pmaria.personalRootPath);
+      setDriveUrl(json.pmaria.driveUrl ?? "");
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar MudaOS.");
@@ -268,6 +280,29 @@ export function MudaOSSuite() {
       setError(err instanceof Error ? err.message : "Erro ao escanear pasta.");
     } finally {
       setScanning(false);
+    }
+  }
+
+  async function handleSyncDrive(e: React.FormEvent) {
+    e.preventDefault();
+    if (!driveUrl.trim()) return;
+    setSyncingDrive(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await serverFetch("/api/mudaos/pmaria/gdrive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folderUrlOrId: driveUrl.trim(), kind: pmariaKind }),
+      });
+      const json = (await res.json()) as { error?: string; summary?: { imported: number; skipped: number } };
+      if (!res.ok) throw new Error(json.error || "Erro ao sincronizar Google Drive.");
+      setNotice(`Google Drive sincronizado: ${json.summary?.imported ?? 0} arquivos importados.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao sincronizar Google Drive.");
+    } finally {
+      setSyncingDrive(false);
     }
   }
 
@@ -525,6 +560,59 @@ export function MudaOSSuite() {
     await loadOverview();
   }
 
+  async function handleTenantAction(payload: { id?: string; name?: string }) {
+    setError(null);
+    setNotice(null);
+    const res = await serverFetch("/api/mudaos/tenants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setError(json.error || "Erro ao trocar/criar empresa.");
+      return;
+    }
+    setNewTenantName("");
+    setNotice("Empresa ativa atualizada.");
+    await loadOverview();
+  }
+
+  async function handleAddMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newMemberName.trim() || !newMemberEmail.trim()) return;
+    const res = await serverFetch("/api/mudaos/company", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        addMember: { name: newMemberName.trim(), email: newMemberEmail.trim(), role: newMemberRole },
+      }),
+    });
+    if (res.ok) {
+      setNewMemberName("");
+      setNewMemberEmail("");
+      setNotice("Colaborador adicionado com RBAC.");
+      await loadOverview();
+    }
+  }
+
+  async function handleSyncPostgres() {
+    setSyncingPg(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await serverFetch("/api/mudaos/postgres/sync", { method: "POST" });
+      const json = (await res.json()) as { synced?: boolean; error?: string };
+      if (!res.ok || !json.synced) throw new Error(json.error || "Falha ao sincronizar PostgreSQL.");
+      setNotice("Tenant e RBAC sincronizados no PostgreSQL.");
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao sincronizar PostgreSQL.");
+    } finally {
+      setSyncingPg(false);
+    }
+  }
+
   const filteredEntries = (data?.pmaria.entries ?? []).filter((e) => {
     if (e.kind !== pmariaKind) return false;
     if (selectedFolder !== "ALL" && e.folderPath !== selectedFolder) return false;
@@ -682,6 +770,23 @@ export function MudaOSSuite() {
                       >
                         {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
                         Escanear Pasta Local / Drive
+                      </button>
+                    </form>
+
+                    <form onSubmit={handleSyncDrive} className="flex w-full flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
+                      <input
+                        value={driveUrl}
+                        onChange={(e) => setDriveUrl(e.target.value)}
+                        placeholder="URL ou ID da pasta do Google Drive (usa token 'google-drive' do Cofre AES-256)"
+                        className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                      />
+                      <button
+                        type="submit"
+                        disabled={syncingDrive || !driveUrl.trim()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                      >
+                        {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                        Sincronizar Google Drive API
                       </button>
                     </form>
                   </div>
@@ -932,9 +1037,22 @@ export function MudaOSSuite() {
               {tab === "watchers" && (
                 <div className="grid gap-4 lg:grid-cols-3">
                   <div className="space-y-2.5 lg:col-span-2">
-                    <h3 className="text-xs font-semibold text-ink">
-                      Vigias & Rotinas 24/7 ({data?.watchers?.length ?? 0})
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-ink">
+                        Vigias & Rotinas 24/7 ({data?.watchers?.length ?? 0})
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                          data?.scheduler?.running
+                            ? "bg-success/15 text-success"
+                            : "bg-control text-ink-tertiary"
+                        }`}
+                      >
+                        {data?.scheduler?.running
+                          ? `Scheduler 24/7 ativo (a cada ${data.scheduler.intervalSeconds}s)`
+                          : "Scheduler offline"}
+                      </span>
+                    </div>
                     {(data?.watchers ?? []).length === 0 ? (
                       <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
                         Nenhum vigia configurado ainda.
@@ -1219,6 +1337,66 @@ export function MudaOSSuite() {
               )}
 
               {tab === "company" && (
+                <div className="space-y-4">
+                  {/* Multi-Tenant & PostgreSQL Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-card p-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-ink">Empresa (Tenant):</span>
+                      <select
+                        value={data?.tenants?.activeTenantId ?? "default"}
+                        onChange={(e) => void handleTenantAction({ id: e.target.value })}
+                        className="rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink"
+                      >
+                        {(data?.tenants?.tenants ?? []).map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.plan})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={newTenantName}
+                        onChange={(e) => setNewTenantName(e.target.value)}
+                        placeholder="Nova empresa (tenant)..."
+                        className="w-44 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary"
+                      />
+                      <button
+                        type="button"
+                        disabled={!newTenantName.trim()}
+                        onClick={() => void handleTenantAction({ name: newTenantName.trim() })}
+                        className="rounded-lg bg-control px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                      >
+                        Criar Tenant
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                          data?.postgres?.connected
+                            ? "bg-success/15 text-success"
+                            : data?.postgres?.configured
+                              ? "bg-warning/15 text-warning"
+                              : "bg-control text-ink-tertiary"
+                        }`}
+                      >
+                        {data?.postgres?.connected
+                          ? "PostgreSQL sincronizado"
+                          : data?.postgres?.configured
+                            ? "PostgreSQL configurado"
+                            : "Modo Local"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleSyncPostgres()}
+                        disabled={syncingPg || !data?.postgres?.configured}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                      >
+                        {syncingPg && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Sincronizar PostgreSQL
+                      </button>
+                    </div>
+                  </div>
+
                 <div className="grid gap-4 lg:grid-cols-2">
                   <form
                     onSubmit={handleSaveCompany}
@@ -1325,7 +1503,52 @@ export function MudaOSSuite() {
                         </button>
                       </form>
                     </div>
+
+                    <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
+                      <h3 className="text-xs font-semibold text-ink">Colaboradores & RBAC ({data?.company.members?.length ?? 0})</h3>
+                      <div className="space-y-1.5">
+                        {(data?.company.members ?? []).map((m) => (
+                          <div key={m.id} className="flex items-center justify-between rounded-lg bg-inset px-3 py-2 text-xs">
+                            <span>
+                              <strong className="text-ink">{m.name}</strong>
+                              <span className="ml-2 text-ink-secondary">{m.email}</span>
+                            </span>
+                            <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
+                              {m.role}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <form onSubmit={handleAddMember} className="flex flex-wrap gap-2 pt-1">
+                        <input
+                          value={newMemberName}
+                          onChange={(e) => setNewMemberName(e.target.value)}
+                          placeholder="Nome"
+                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary"
+                        />
+                        <input
+                          value={newMemberEmail}
+                          onChange={(e) => setNewMemberEmail(e.target.value)}
+                          placeholder="E-mail"
+                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary"
+                        />
+                        <select
+                          value={newMemberRole}
+                          onChange={(e) => setNewMemberRole(e.target.value)}
+                          className="rounded-lg border border-hairline bg-inset px-2 py-1.5 text-xs text-ink"
+                        >
+                          <option value="OWNER">OWNER</option>
+                          <option value="ADMIN">ADMIN</option>
+                          <option value="MEMBER">MEMBER</option>
+                          <option value="AUDITOR">AUDITOR</option>
+                        </select>
+                        <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
+                          Convidar
+                        </button>
+                      </form>
+                    </div>
                   </div>
+                </div>
                 </div>
               )}
 

@@ -35,6 +35,29 @@ export interface MudaWorkspace {
   instructions: string;
 }
 
+export interface MudaMember {
+  id: string;
+  name: string;
+  email: string;
+  role: "OWNER" | "ADMIN" | "MEMBER" | "AUDITOR";
+  teamId: string | null;
+  monthlyCreditCap: number;
+  creditsUsed: number;
+}
+
+export interface MudaTenantSummary {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  createdAt: string;
+}
+
+export interface TenantRegistry {
+  activeTenantId: string;
+  tenants: MudaTenantSummary[];
+}
+
 export interface MudaCompany {
   name: string;
   cnpj: string;
@@ -44,6 +67,7 @@ export interface MudaCompany {
   privacyPolicy: string;
   teams: MudaTeam[];
   workspaces: MudaWorkspace[];
+  members?: MudaMember[];
   updatedAt: string;
 }
 
@@ -54,7 +78,7 @@ export interface PmariaEntry {
   title: string;
   content: string;
   tags: string[];
-  sourceType: "NOTE" | "LOCAL_SCAN" | "AGENT_REPORT";
+  sourceType: "NOTE" | "LOCAL_SCAN" | "GDRIVE_SYNC" | "AGENT_REPORT";
   relativePath?: string;
   updatedAt: string;
 }
@@ -122,8 +146,70 @@ export interface WatcherItem {
   updatedAt: string;
 }
 
-function mudaosDir(): string {
+function rootMudaosDir(): string {
   const dir = join(DATA_DIR, "mudaos");
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function getTenantRegistry(): TenantRegistry {
+  const file = join(rootMudaosDir(), "tenants.json");
+  if (!existsSync(file)) {
+    const initial: TenantRegistry = {
+      activeTenantId: "default",
+      tenants: [
+        {
+          id: "default",
+          name: "Muda Labs Tecnologia",
+          slug: "muda-labs",
+          plan: "Enterprise",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+    writeFileSync(file, JSON.stringify(initial, null, 2), "utf8");
+    return initial;
+  }
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as TenantRegistry;
+  } catch {
+    return {
+      activeTenantId: "default",
+      tenants: [{ id: "default", name: "Muda Labs Tecnologia", slug: "muda-labs", plan: "Enterprise", createdAt: new Date().toISOString() }],
+    };
+  }
+}
+
+export function createOrSwitchTenant(input: { id?: string; name?: string; plan?: string }): TenantRegistry {
+  const reg = getTenantRegistry();
+  if (input.id && reg.tenants.some((t) => t.id === input.id)) {
+    reg.activeTenantId = input.id;
+  } else if (input.name?.trim()) {
+    const cleanName = input.name.trim();
+    const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "empresa";
+    const id = `${slug}-${randomUUID().slice(0, 6)}`;
+    reg.tenants.push({
+      id,
+      name: cleanName,
+      slug,
+      plan: input.plan?.trim() || "Enterprise",
+      createdAt: new Date().toISOString(),
+    });
+    reg.activeTenantId = id;
+    const tenantDir = join(rootMudaosDir(), "tenants", id);
+    if (!existsSync(tenantDir)) mkdirSync(tenantDir, { recursive: true });
+    writeJson(join(tenantDir, "company.json"), { ...defaultCompany(), name: cleanName, plan: input.plan?.trim() || "Enterprise" });
+  }
+  writeJson(join(rootMudaosDir(), "tenants.json"), reg);
+  return reg;
+}
+
+function mudaosDir(): string {
+  const reg = getTenantRegistry();
+  const dir =
+    reg.activeTenantId && reg.activeTenantId !== "default"
+      ? join(rootMudaosDir(), "tenants", reg.activeTenantId)
+      : rootMudaosDir();
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -166,6 +252,17 @@ function defaultCompany(): MudaCompany {
         teamId: "team-ops",
         description: "Workspace principal da empresa conectado ao Brain PMARIA.",
         instructions: "Sempre consultar a pasta 05_IA_Brain_e_Agentes e 04_Recursos_e_Rotinas antes de propor ações.",
+      },
+    ],
+    members: [
+      {
+        id: "member-owner",
+        name: "Admin Corporativo",
+        email: "admin@mudalabs.com",
+        role: "OWNER",
+        teamId: "team-ops",
+        monthlyCreditCap: 25000,
+        creditsUsed: 0,
       },
     ],
     updatedAt: new Date().toISOString(),
@@ -229,7 +326,7 @@ export function upsertPmariaEntry(input: {
   title: string;
   content: string;
   tags?: string[];
-  sourceType?: "NOTE" | "LOCAL_SCAN" | "AGENT_REPORT";
+  sourceType?: "NOTE" | "LOCAL_SCAN" | "GDRIVE_SYNC" | "AGENT_REPORT";
   relativePath?: string;
 }): PmariaEntry {
   const state = getPmaria();
@@ -360,10 +457,25 @@ export function searchPmaria(query: string, kind?: "COMPANY" | "PERSONAL"): Pmar
 export function buildPmariaPromptBlock(query: string, includePersonal: boolean): string {
   const state = getPmaria();
   const company = getCompany();
+  const library = listLibraryItems();
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9à-ú]+/i)
     .filter((w) => w.length >= 3);
+
+  const slashTokens = [...query.matchAll(/\/([a-z0-9-]+)/gi)].map((m) => m[1]!.toLowerCase());
+  const matchedSkills = slashTokens.length
+    ? library.filter((item) => {
+        const slug = item.title
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 48);
+        return slashTokens.includes(slug);
+      })
+    : [];
 
   const candidates = state.entries.filter((e) => includePersonal || e.kind === "COMPANY");
   const scored = candidates
@@ -380,7 +492,11 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  if (scored.length === 0) return "";
+  if (scored.length === 0 && matchedSkills.length === 0) return "";
+
+  const skillLines = matchedSkills.map(
+    (sk) => `- [MudaOS Skill /${sk.title}]:\n${sk.content.slice(0, 1200)}`,
+  );
 
   const lines = scored.map(
     ({ entry }) =>
@@ -390,6 +506,7 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
   return [
     `[MudaOS Brain PMARIA — Empresa: ${company.name}]`,
     company.privacyPolicy ? `Política de Privacidade: ${company.privacyPolicy}` : "",
+    ...skillLines,
     ...lines,
   ]
     .filter(Boolean)
@@ -439,6 +556,19 @@ export function revealVaultSecret(id: string): { name: string; plaintext: string
   found.revealCount += 1;
   writeJson(join(dir, "vault.json"), all);
   return { name: found.name, plaintext };
+}
+
+export function findVaultSecretPlaintextByProviders(providers: readonly string[]): string | null {
+  const dir = mudaosDir();
+  const all = readVaultRaw();
+  const set = new Set(providers.map((p) => p.toLowerCase()));
+  const found = all.find((s) => set.has(s.providerKey.toLowerCase()));
+  if (!found) return null;
+  try {
+    return decryptVaultValue(dir, found);
+  } catch {
+    return null;
+  }
 }
 
 export function deleteVaultSecret(id: string): boolean {
