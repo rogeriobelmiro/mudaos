@@ -330,6 +330,45 @@ export function searchPmaria(query: string, kind?: "COMPANY" | "PERSONAL"): Pmar
   });
 }
 
+export function buildPmariaPromptBlock(query: string, includePersonal: boolean): string {
+  const state = getPmaria();
+  const company = getCompany();
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9à-ú]+/i)
+    .filter((w) => w.length >= 3);
+
+  const candidates = state.entries.filter((e) => includePersonal || e.kind === "COMPANY");
+  const scored = candidates
+    .map((entry) => {
+      const hay = `${entry.title} ${entry.folderPath} ${entry.tags.join(" ")} ${entry.content}`.toLowerCase();
+      let score = 0;
+      for (const term of terms) {
+        if (hay.includes(term)) score += 1;
+      }
+      if (entry.folderPath === "05_IA_Brain_e_Agentes") score += 0.5;
+      return { entry, score };
+    })
+    .filter((item) => item.score > 0 || terms.length === 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  if (scored.length === 0) return "";
+
+  const lines = scored.map(
+    ({ entry }) =>
+      `- [${entry.kind}/${entry.folderPath}] ${entry.title}:\n${entry.content.slice(0, 600)}`,
+  );
+
+  return [
+    `[MudaOS Brain PMARIA — Empresa: ${company.name}]`,
+    company.privacyPolicy ? `Política de Privacidade: ${company.privacyPolicy}` : "",
+    ...lines,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 function readVaultRaw(): VaultSecretRecord[] {
   return readJson<VaultSecretRecord[]>(join(mudaosDir(), "vault.json"), () => []);
 }

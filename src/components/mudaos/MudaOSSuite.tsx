@@ -96,7 +96,6 @@ export function MudaOSSuite() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // PMARIA states
   const [pmariaKind, setPmariaKind] = useState<"COMPANY" | "PERSONAL">("COMPANY");
   const [selectedFolder, setSelectedFolder] = useState<string>("ALL");
   const [pmariaSearch, setPmariaSearch] = useState("");
@@ -108,7 +107,6 @@ export function MudaOSSuite() {
   const [docTags, setDocTags] = useState("");
   const [savingDoc, setSavingDoc] = useState(false);
 
-  // Vault states
   const [secretName, setSecretName] = useState("");
   const [secretCategory, setSecretCategory] = useState<PublicVaultSecret["category"]>("LLM");
   const [secretProvider, setSecretProvider] = useState("");
@@ -118,7 +116,6 @@ export function MudaOSSuite() {
   const [revealJustification, setRevealJustification] = useState("");
   const [revealedMap, setRevealedMap] = useState<Record<string, string>>({});
 
-  // Company states
   const [companyName, setCompanyName] = useState("");
   const [companyCnpj, setCompanyCnpj] = useState("");
   const [companyIndustry, setCompanyIndustry] = useState("");
@@ -360,33 +357,39 @@ export function MudaOSSuite() {
     return true;
   });
 
+  const inputClass =
+    "w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus";
+
   return (
     <>
-      {/* Persistent MudaOS Launcher Pill */}
       <button
         type="button"
         onClick={() => setOpen(true)}
         title="Abrir módulos corporativos MudaOS (Cmd/Ctrl+Shift+M)"
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-emerald-300 shadow-lg backdrop-blur transition hover:border-emerald-400 hover:bg-zinc-900"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-hairline bg-card px-3.5 py-2 text-xs font-semibold text-ink shadow-lg transition hover:bg-raised-hover active:bg-ink/[0.08]"
       >
-        <Layers className="h-3.5 w-3.5" />
+        <Layers className="h-3.5 w-3.5 text-accent-text" />
         MudaOS
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6">
-          <div className="flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-zinc-950 text-zinc-100 shadow-2xl">
-            {/* Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-zinc-900/80 px-5 py-3.5">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="MudaOS"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 backdrop-blur-sm sm:p-6"
+        >
+          <div className="flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-hairline bg-app text-ink shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3.5">
               <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-raised text-accent-text">
                   <Layers className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-ink">
                     MudaOS · Camada Corporativa sobre MudaBot
                   </h2>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-ink-secondary">
                     {data?.company.name ?? "Carregando..."} · Brain PMARIA, Cofre AES-256-GCM, Empresa & Auditoria Imutável
                   </p>
                 </div>
@@ -396,7 +399,7 @@ export function MudaOSSuite() {
                 <button
                   type="button"
                   onClick={() => void loadOverview()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06] active:bg-ink/[0.08]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
                   Atualizar
@@ -404,7 +407,7 @@ export function MudaOSSuite() {
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-zinc-300 hover:bg-white/10"
+                  className="rounded-lg border border-hairline bg-control p-1.5 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   aria-label="Fechar MudaOS"
                 >
                   <X className="h-4 w-4" />
@@ -412,8 +415,7 @@ export function MudaOSSuite() {
               </div>
             </div>
 
-            {/* Module Tabs */}
-            <div className="flex flex-wrap gap-1.5 border-b border-white/10 bg-zinc-950 px-5 py-2.5">
+            <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-panel px-5 py-2.5">
               {[
                 { id: "pmaria" as const, label: "Brain PMARIA", icon: Database },
                 { id: "vault" as const, label: "Cofre (AES-256)", icon: Lock },
@@ -432,8 +434,8 @@ export function MudaOSSuite() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                       tab === item.id
-                        ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40"
-                        : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                        ? "bg-raised text-accent-text ring-1 ring-accent-border"
+                        : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -444,22 +446,20 @@ export function MudaOSSuite() {
             </div>
 
             {error && (
-              <div className="mx-5 mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
+              <div className="mx-5 mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2 text-xs text-danger">
                 {error}
               </div>
             )}
             {notice && (
-              <div className="mx-5 mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-300">
+              <div className="mx-5 mt-3 rounded-xl border border-success/30 bg-success/10 px-3.5 py-2 text-xs text-success">
                 {notice}
               </div>
             )}
 
-            {/* Tab Content */}
             <div className="flex-1 overflow-y-auto p-5">
               {tab === "pmaria" && (
                 <div className="space-y-4">
-                  {/* Company vs Personal + Local Scanner */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900/60 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-card p-3.5">
                     <div className="flex items-center gap-2">
                       {(["COMPANY", "PERSONAL"] as const).map((k) => (
                         <button
@@ -473,10 +473,10 @@ export function MudaOSSuite() {
                                 : data?.pmaria.personalRootPath ?? "",
                             );
                           }}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                             pmariaKind === k
-                              ? "bg-emerald-500 text-zinc-950"
-                              : "bg-white/5 text-zinc-300 hover:bg-white/10"
+                              ? "bg-accent text-accent-ink"
+                              : "bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                           }`}
                         >
                           {k === "COMPANY" ? "PMARIA da Empresa" : "PMARIA Pessoal"}
@@ -489,12 +489,12 @@ export function MudaOSSuite() {
                         value={scanPath}
                         onChange={(e) => setScanPath(e.target.value)}
                         placeholder="/Users/.../Google Drive/PMARIA"
-                        className="min-w-[260px] flex-1 rounded-lg border border-white/10 bg-black/50 px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+                        className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                       />
                       <button
                         type="submit"
                         disabled={scanning || !scanPath.trim()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
                       >
                         {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
                         Escanear Pasta Local / Drive
@@ -502,13 +502,14 @@ export function MudaOSSuite() {
                     </form>
                   </div>
 
-                  {/* 6 PMARIA Folder Pills */}
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setSelectedFolder("ALL")}
-                      className={`rounded-lg px-2.5 py-1 text-xs ${
-                        selectedFolder === "ALL" ? "bg-emerald-500/20 text-emerald-300" : "bg-white/5 text-zinc-400"
+                      className={`rounded-lg px-2.5 py-1 text-xs transition ${
+                        selectedFolder === "ALL"
+                          ? "bg-raised font-medium text-accent-text"
+                          : "bg-control text-ink-secondary hover:bg-ink/[0.06]"
                       }`}
                     >
                       Todas ({(data?.pmaria.entries ?? []).filter((e) => e.kind === pmariaKind).length})
@@ -522,8 +523,10 @@ export function MudaOSSuite() {
                           key={f.path}
                           type="button"
                           onClick={() => setSelectedFolder(f.path)}
-                          className={`rounded-lg px-2.5 py-1 text-xs ${
-                            selectedFolder === f.path ? "bg-emerald-500/20 text-emerald-300" : "bg-white/5 text-zinc-400"
+                          className={`rounded-lg px-2.5 py-1 text-xs transition ${
+                            selectedFolder === f.path
+                              ? "bg-raised font-medium text-accent-text"
+                              : "bg-control text-ink-secondary hover:bg-ink/[0.06]"
                           }`}
                         >
                           {f.path} ({count})
@@ -533,45 +536,45 @@ export function MudaOSSuite() {
                   </div>
 
                   <div className="grid gap-4 lg:grid-cols-3">
-                    {/* Entries List */}
                     <div className="space-y-3 lg:col-span-2">
                       <div className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+                        <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-ink-tertiary" />
                         <input
                           value={pmariaSearch}
                           onChange={(e) => setPmariaSearch(e.target.value)}
                           placeholder="Pesquisar no Brain PMARIA por título, conteúdo ou tag..."
-                          className="w-full rounded-xl border border-white/10 bg-black/40 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-emerald-500"
+                          className="w-full rounded-xl border border-hairline bg-inset py-2 pl-9 pr-3 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
                       </div>
 
                       <div className="space-y-2">
                         {filteredEntries.length === 0 ? (
-                          <p className="rounded-xl border border-white/10 bg-zinc-900/40 p-6 text-center text-xs text-zinc-400">
+                          <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
                             Nenhum documento nesta pasta ainda. Crie um ao lado ou escaneie sua pasta PMARIA.
                           </p>
                         ) : (
                           filteredEntries.map((entry) => (
                             <div
                               key={entry.id}
-                              className="rounded-xl border border-white/10 bg-zinc-900/60 p-3.5"
+                              className="rounded-xl border border-hairline bg-card p-3.5"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div>
-                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                  <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
                                     {entry.folderPath}
                                   </span>
-                                  <h4 className="mt-1 text-xs font-semibold text-white">{entry.title}</h4>
+                                  <h4 className="mt-1 text-xs font-semibold text-ink">{entry.title}</h4>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => void handleDeletePmaria(entry.id)}
-                                  className="rounded p-1 text-zinc-500 hover:bg-red-500/15 hover:text-red-300"
+                                  className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                  aria-label={`Remover ${entry.title}`}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               </div>
-                              <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[11px] text-zinc-300">
+                              <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[11px] text-ink-secondary">
                                 {entry.content}
                               </p>
                             </div>
@@ -580,16 +583,15 @@ export function MudaOSSuite() {
                       </div>
                     </div>
 
-                    {/* New PMARIA Document Form */}
                     <form
                       onSubmit={handleSavePmariaDoc}
-                      className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/60 p-4"
+                      className="space-y-3 rounded-xl border border-hairline bg-card p-4"
                     >
-                      <h3 className="text-xs font-semibold text-white">Novo Documento PMARIA</h3>
+                      <h3 className="text-xs font-semibold text-ink">Novo Documento PMARIA</h3>
                       <select
                         value={docFolder}
                         onChange={(e) => setDocFolder(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-black/50 px-2.5 py-2 text-xs text-white"
+                        className={inputClass}
                       >
                         {(data?.pmariaFolders ?? []).map((f) => (
                           <option key={f.path} value={f.path}>
@@ -602,25 +604,25 @@ export function MudaOSSuite() {
                         value={docTitle}
                         onChange={(e) => setDocTitle(e.target.value)}
                         placeholder="Título do documento"
-                        className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                        className={inputClass}
                       />
                       <textarea
                         rows={6}
                         value={docContent}
                         onChange={(e) => setDocContent(e.target.value)}
                         placeholder="Conteúdo Markdown, playbook, regras ou memória corporativa..."
-                        className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                        className={inputClass}
                       />
                       <input
                         value={docTags}
                         onChange={(e) => setDocTags(e.target.value)}
                         placeholder="Tags separadas por vírgula"
-                        className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                        className={inputClass}
                       />
                       <button
                         type="submit"
                         disabled={savingDoc}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Salvar no Brain PMARIA
@@ -633,31 +635,31 @@ export function MudaOSSuite() {
               {tab === "vault" && (
                 <div className="grid gap-4 lg:grid-cols-3">
                   <div className="space-y-2.5 lg:col-span-2">
-                    <h3 className="text-xs font-semibold text-white">
+                    <h3 className="text-xs font-semibold text-ink">
                       Segredos Criptografados (AES-256-GCM · Abertura Break-Glass)
                     </h3>
                     {(data?.vaultSecrets ?? []).length === 0 ? (
-                      <p className="rounded-xl border border-white/10 bg-zinc-900/40 p-6 text-center text-xs text-zinc-400">
+                      <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
                         Nenhum segredo cadastrado no Cofre ainda.
                       </p>
                     ) : (
                       (data?.vaultSecrets ?? []).map((sec) => (
                         <div
                           key={sec.id}
-                          className="rounded-xl border border-white/10 bg-zinc-900/60 p-3.5"
+                          className="rounded-xl border border-hairline bg-card p-3.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="text-xs font-semibold text-white">{sec.name}</span>
-                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                <span className="text-xs font-semibold text-ink">{sec.name}</span>
+                                <span className="rounded bg-control px-1.5 py-0.5 text-[10px] text-ink-secondary">
                                   {sec.category}
                                 </span>
                               </div>
-                              <p className="mt-1 font-mono text-[11px] text-emerald-300">
+                              <p className="mt-1 font-mono text-[11px] text-accent-text">
                                 {revealedMap[sec.id] ? revealedMap[sec.id] : sec.maskedPreview}
                               </p>
-                              <p className="mt-0.5 text-[10px] text-zinc-500">
+                              <p className="mt-0.5 text-[10px] text-ink-tertiary">
                                 Aberturas break-glass: {sec.revealCount}
                               </p>
                             </div>
@@ -672,7 +674,7 @@ export function MudaOSSuite() {
                                       return next;
                                     })
                                   }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-white/10"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-[11px] text-ink hover:bg-ink/[0.06]"
                                 >
                                   <EyeOff className="h-3.5 w-3.5" />
                                   Ocultar
@@ -684,7 +686,7 @@ export function MudaOSSuite() {
                                     setRevealId(sec.id);
                                     setRevealJustification("");
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-[11px] font-medium text-warning hover:bg-warning/20"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                   Break-Glass
@@ -693,7 +695,8 @@ export function MudaOSSuite() {
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteSecret(sec.id)}
-                                className="rounded-lg p-1.5 text-zinc-500 hover:bg-red-500/15 hover:text-red-300"
+                                className="rounded-lg p-1.5 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                aria-label={`Excluir ${sec.name}`}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -703,9 +706,9 @@ export function MudaOSSuite() {
                           {revealId === sec.id && (
                             <form
                               onSubmit={handleBreakGlassReveal}
-                              className="mt-3 space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3"
+                              className="mt-3 space-y-2 rounded-lg border border-warning/30 bg-warning/10 p-3"
                             >
-                              <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-300">
+                              <p className="flex items-center gap-1.5 text-[11px] font-medium text-warning">
                                 <ShieldAlert className="h-3.5 w-3.5" />
                                 Abertura Auditada — Justificativa obrigatória (registrada como CRÍTICA)
                               </p>
@@ -716,11 +719,11 @@ export function MudaOSSuite() {
                                   value={revealJustification}
                                   onChange={(e) => setRevealJustification(e.target.value)}
                                   placeholder="Ex.: Rotação de credencial do webhook de produção"
-                                  className="flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
+                                  className={inputClass}
                                 />
                                 <button
                                   type="submit"
-                                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                                  className="rounded-lg bg-warning px-3 py-1.5 text-xs font-semibold text-warning-ink hover:opacity-90"
                                 >
                                   Confirmar
                                 </button>
@@ -732,23 +735,22 @@ export function MudaOSSuite() {
                     )}
                   </div>
 
-                  {/* New Secret Form */}
                   <form
                     onSubmit={handleCreateSecret}
-                    className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/60 p-4"
+                    className="space-y-3 rounded-xl border border-hairline bg-card p-4"
                   >
-                    <h3 className="text-xs font-semibold text-white">Novo Segredo no Cofre</h3>
+                    <h3 className="text-xs font-semibold text-ink">Novo Segredo no Cofre</h3>
                     <input
                       required
                       value={secretName}
                       onChange={(e) => setSecretName(e.target.value)}
                       placeholder="Nome (ex.: OpenRouter API Key)"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                      className={inputClass}
                     />
                     <select
                       value={secretCategory}
                       onChange={(e) => setSecretCategory(e.target.value as PublicVaultSecret["category"])}
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-2.5 py-2 text-xs text-white"
+                      className={inputClass}
                     >
                       <option value="LLM">LLM / Provedor de IA</option>
                       <option value="APP">App / Conector</option>
@@ -760,7 +762,7 @@ export function MudaOSSuite() {
                       value={secretProvider}
                       onChange={(e) => setSecretProvider(e.target.value)}
                       placeholder="Slug do provedor (ex.: openrouter, whatsapp)"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                      className={inputClass}
                     />
                     <input
                       required
@@ -768,12 +770,12 @@ export function MudaOSSuite() {
                       value={secretValue}
                       onChange={(e) => setSecretValue(e.target.value)}
                       placeholder="Valor do segredo (criptografado em AES-256-GCM)"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                      className={inputClass}
                     />
                     <button
                       type="submit"
                       disabled={savingSecret}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                     >
                       <Lock className="h-3.5 w-3.5" />
                       Criptografar & Salvar
@@ -786,27 +788,27 @@ export function MudaOSSuite() {
                 <div className="grid gap-4 lg:grid-cols-2">
                   <form
                     onSubmit={handleSaveCompany}
-                    className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/60 p-4"
+                    className="space-y-3 rounded-xl border border-hairline bg-card p-4"
                   >
-                    <h3 className="text-xs font-semibold text-white">Perfil Corporativo & Governança</h3>
+                    <h3 className="text-xs font-semibold text-ink">Perfil Corporativo & Governança</h3>
                     <input
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder="Nome da Empresa"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white"
+                      className={inputClass}
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         value={companyCnpj}
                         onChange={(e) => setCompanyCnpj(e.target.value)}
                         placeholder="CNPJ"
-                        className="rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white"
+                        className={inputClass}
                       />
                       <input
                         value={companyIndustry}
                         onChange={(e) => setCompanyIndustry(e.target.value)}
                         placeholder="Setor"
-                        className="rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white"
+                        className={inputClass}
                       />
                     </div>
                     <input
@@ -814,31 +816,31 @@ export function MudaOSSuite() {
                       value={companyBudget}
                       onChange={(e) => setCompanyBudget(e.target.value)}
                       placeholder="Limite Mensal de Créditos"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white"
+                      className={inputClass}
                     />
                     <textarea
                       rows={3}
                       value={companyPrivacy}
                       onChange={(e) => setCompanyPrivacy(e.target.value)}
                       placeholder="Política de Privacidade e Governança de IA"
-                      className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-xs text-white"
+                      className={inputClass}
                     />
                     <button
                       type="submit"
-                      className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                      className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
                     >
                       Salvar Perfil da Empresa
                     </button>
                   </form>
 
                   <div className="space-y-4">
-                    <div className="space-y-2 rounded-xl border border-white/10 bg-zinc-900/60 p-4">
-                      <h3 className="text-xs font-semibold text-white">Times ({data?.company.teams.length ?? 0})</h3>
+                    <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
+                      <h3 className="text-xs font-semibold text-ink">Times ({data?.company.teams.length ?? 0})</h3>
                       <div className="space-y-1.5">
                         {(data?.company.teams ?? []).map((t) => (
-                          <div key={t.id} className="rounded-lg bg-black/40 px-3 py-2 text-xs">
-                            <span className="font-medium text-white">{t.name}</span>
-                            <span className="ml-2 text-zinc-400">· {t.lead}</span>
+                          <div key={t.id} className="rounded-lg bg-inset px-3 py-2 text-xs">
+                            <span className="font-medium text-ink">{t.name}</span>
+                            <span className="ml-2 text-ink-secondary">· {t.lead}</span>
                           </div>
                         ))}
                       </div>
@@ -847,27 +849,27 @@ export function MudaOSSuite() {
                           value={newTeamName}
                           onChange={(e) => setNewTeamName(e.target.value)}
                           placeholder="Novo time"
-                          className="flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
                         <input
                           value={newTeamLead}
                           onChange={(e) => setNewTeamLead(e.target.value)}
                           placeholder="Líder"
-                          className="w-32 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                          className="w-32 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
-                        <button type="submit" className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                        <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
                           Adicionar
                         </button>
                       </form>
                     </div>
 
-                    <div className="space-y-2 rounded-xl border border-white/10 bg-zinc-900/60 p-4">
-                      <h3 className="text-xs font-semibold text-white">Workspaces ({data?.company.workspaces.length ?? 0})</h3>
+                    <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
+                      <h3 className="text-xs font-semibold text-ink">Workspaces ({data?.company.workspaces.length ?? 0})</h3>
                       <div className="space-y-1.5">
                         {(data?.company.workspaces ?? []).map((w) => (
-                          <div key={w.id} className="rounded-lg bg-black/40 px-3 py-2 text-xs">
-                            <p className="font-medium text-white">{w.name}</p>
-                            {w.description && <p className="text-[11px] text-zinc-400">{w.description}</p>}
+                          <div key={w.id} className="rounded-lg bg-inset px-3 py-2 text-xs">
+                            <p className="font-medium text-ink">{w.name}</p>
+                            {w.description && <p className="text-[11px] text-ink-secondary">{w.description}</p>}
                           </div>
                         ))}
                       </div>
@@ -876,15 +878,15 @@ export function MudaOSSuite() {
                           value={newWsName}
                           onChange={(e) => setNewWsName(e.target.value)}
                           placeholder="Novo workspace"
-                          className="flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
                         <input
                           value={newWsDesc}
                           onChange={(e) => setNewWsDesc(e.target.value)}
                           placeholder="Descrição"
-                          className="flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
-                        <button type="submit" className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                        <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
                           Criar
                         </button>
                       </form>
@@ -896,13 +898,13 @@ export function MudaOSSuite() {
               {tab === "audit" && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold text-white">
+                    <h3 className="text-xs font-semibold text-ink">
                       Trilha de Auditoria Imutável (NDJSON · últimos {data?.auditLogs.length ?? 0} eventos)
                     </h3>
                     <a
                       href="/api/mudaos/audit/csv"
                       download="mudaos-audit.csv"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Exportar CSV
@@ -911,39 +913,39 @@ export function MudaOSSuite() {
 
                   <div className="space-y-1.5">
                     {(data?.auditLogs ?? []).length === 0 ? (
-                      <p className="rounded-xl border border-white/10 bg-zinc-900/40 p-6 text-center text-xs text-zinc-400">
+                      <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
                         Nenhum evento auditado ainda.
                       </p>
                     ) : (
                       (data?.auditLogs ?? []).map((log) => (
                         <div
                           key={log.id}
-                          className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-white/10 bg-zinc-900/60 px-3.5 py-2.5 text-xs"
+                          className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-hairline bg-card px-3.5 py-2.5 text-xs"
                         >
                           <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
                               <span
                                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                   log.severity === "CRITICAL"
-                                    ? "bg-red-500/20 text-red-300"
+                                    ? "bg-danger/15 text-danger"
                                     : log.severity === "SENSITIVE"
-                                      ? "bg-amber-500/20 text-amber-300"
-                                      : "bg-emerald-500/15 text-emerald-300"
+                                      ? "bg-warning/15 text-warning"
+                                      : "bg-success/15 text-success"
                                 }`}
                               >
                                 {log.severity}
                               </span>
-                              <span className="font-mono text-[11px] text-white">{log.action}</span>
-                              <span className="text-[11px] text-zinc-400">por {log.actor}</span>
+                              <span className="font-mono text-[11px] text-ink">{log.action}</span>
+                              <span className="text-[11px] text-ink-secondary">por {log.actor}</span>
                             </div>
-                            <p className="text-[11px] text-zinc-300">{log.detail}</p>
+                            <p className="text-[11px] text-ink-secondary">{log.detail}</p>
                             {log.justification && (
-                              <p className="text-[11px] text-amber-300">
+                              <p className="text-[11px] text-warning">
                                 Justificativa Break-Glass: “{log.justification}”
                               </p>
                             )}
                           </div>
-                          <span className="font-mono text-[10px] text-zinc-500">
+                          <span className="font-mono text-[10px] text-ink-tertiary">
                             {new Date(log.timestamp).toLocaleString("pt-BR")}
                           </span>
                         </div>
