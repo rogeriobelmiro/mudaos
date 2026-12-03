@@ -1,6 +1,6 @@
 appId: com.openmausbot.app
-productName: OpenMausBot
-artifactName: OpenMausBot-${version}-${arch}.${ext}
+productName: MudaBot
+artifactName: MudaBot-${version}-${arch}.${ext}
 
 protocols:
   - name: OpenMausBot package install
