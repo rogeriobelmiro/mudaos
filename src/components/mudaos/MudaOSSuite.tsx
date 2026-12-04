@@ -23,7 +23,6 @@ import {
   ShieldCheck,
   Trash2,
   Workflow,
-  X,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
 import { useStore } from "@/state/store";
@@ -145,7 +144,68 @@ const MUDAOS_NAV_ITEMS: Array<{
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
 ];
 
-export function MudaOSSuite({
+export function MudaOSSideMenu({
+  activeNav,
+  onSelectNav,
+}: {
+  activeNav: MudaOSNavId;
+  onSelectNav: (nav: MudaOSNavId) => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <aside
+      aria-label="Menu MudaOS"
+      className={`flex shrink-0 flex-col border-r border-edge bg-panel py-3 transition-all ${
+        collapsed ? "w-14 items-center px-1.5" : "w-48 px-2.5"
+      }`}
+    >
+      <div className={`mb-3 flex items-center ${collapsed ? "justify-center" : "justify-between px-1.5"}`}>
+        {!collapsed && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+            <Layers className="h-3.5 w-3.5 text-accent-text" />
+            MudaOS
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          title={collapsed ? "Expandir menu MudaOS" : "Recolher menu MudaOS"}
+          className="rounded-md p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+        >
+          {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+
+      <nav className="flex flex-1 flex-col gap-1">
+        {MUDAOS_NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeNav === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectNav(item.id)}
+              title={item.label}
+              className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                collapsed ? "justify-center" : ""
+              } ${
+                isActive
+                  ? "bg-raised text-accent-text ring-1 ring-accent-border"
+                  : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+}
+
+export function MudaOSPanel({
   activeNav,
   onSelectNav,
 }: {
@@ -154,12 +214,8 @@ export function MudaOSSuite({
 }) {
   const { state: mudaBotState } = useStore();
   const availableBots = mudaBotState.bots.filter((b) => !b.hidden);
-  const [collapsed, setCollapsed] = useState(false);
   const open = activeNav !== "agents";
   const tab: TabId = open ? activeNav : "pmaria";
-  const setOpen = (next: boolean) => {
-    if (!next) onSelectNav("agents");
-  };
   const setTab = (next: TabId) => onSelectNav(next);
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -659,99 +715,43 @@ export function MudaOSSuite({
   const inputClass =
     "w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus";
 
+  if (!open) return null;
+
   return (
-    <>
-      <aside
-        aria-label="Menu MudaOS"
-        className={`flex shrink-0 flex-col border-r border-edge bg-panel py-3 transition-all ${
-          collapsed ? "w-14 items-center px-1.5" : "w-48 px-2.5"
-        }`}
-      >
-        <div className={`mb-3 flex items-center ${collapsed ? "justify-center" : "justify-between px-1.5"}`}>
-          {!collapsed && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Layers className="h-3.5 w-3.5 text-accent-text" />
-              MudaOS
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            title={collapsed ? "Expandir menu MudaOS" : "Recolher menu MudaOS"}
-            className="rounded-md p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
-          >
-            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
-          </button>
+    <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3.5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-raised text-accent-text">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-ink">
+              MudaOS · Camada Corporativa sobre MudaBot
+            </h2>
+            <p className="text-[11px] text-ink-secondary">
+              {data?.company.name ?? "Carregando..."} · Brain PMARIA, Cofre AES-256-GCM, Empresa & Auditoria Imutável
+            </p>
+          </div>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1">
-          {MUDAOS_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectNav(item.id)}
-                title={item.label}
-                className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
-                  collapsed ? "justify-center" : ""
-                } ${
-                  isActive
-                    ? "bg-raised text-accent-text ring-1 ring-accent-border"
-                    : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="MudaOS"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 backdrop-blur-sm sm:p-6"
-        >
-          <div className="flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-hairline bg-app text-ink shadow-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3.5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-raised text-accent-text">
-                  <Layers className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-ink">
-                    MudaOS · Camada Corporativa sobre MudaBot
-                  </h2>
-                  <p className="text-[11px] text-ink-secondary">
-                    {data?.company.name ?? "Carregando..."} · Brain PMARIA, Cofre AES-256-GCM, Empresa & Auditoria Imutável
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void loadOverview()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06] active:bg-ink/[0.08]"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-                  Atualizar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-lg border border-hairline bg-control p-1.5 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                  aria-label="Fechar MudaOS"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06] active:bg-ink/[0.08]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Atualizar
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectNav("agents")}
+            className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+          >
+            Voltar aos Agentes
+          </button>
+        </div>
+      </div>
 
             <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-panel px-5 py-2.5">
               {[
@@ -1680,9 +1680,6 @@ export function MudaOSSuite({
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
-    </>
+    </main>
   );
 }

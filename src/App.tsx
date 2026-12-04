@@ -68,7 +68,7 @@ import { EmptyChatShell } from "@/components/onboarding/EmptyChatShell";
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
 import { engineReady } from "@/components/EngineLibrary";
 import { CommandPalette } from "@/components/CommandPalette";
-import { MudaOSSuite, type MudaOSNavId } from "@/components/mudaos/MudaOSSuite";
+import { MudaOSSideMenu, MudaOSPanel, type MudaOSNavId } from "@/components/mudaos/MudaOSSuite";
 import { t } from "@/lib/i18n";
 import { botCycleStep, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
@@ -439,7 +439,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {!calendarFocus && <MudaOSSuite activeNav={mudaosNav} onSelectNav={setMudaosNav} />}
+      {!calendarFocus && <MudaOSSideMenu activeNav={mudaosNav} onSelectNav={setMudaosNav} />}
       {!calendarFocus && <PlacesRail />}
       <NewLocalFromMenu />
       {/* A framed window shows the app, its sidebar and the chat or page, in a rounded card under the top bar and beside
@@ -449,13 +449,15 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
-      {!calendarFocus && <Sidebar
+      {!calendarFocus && mudaosNav === "agents" && <Sidebar
         collapseToIcons={collapseSidebar}
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}
         onClose={closeDrawer}
       />}
-      {state.activeView === "team-map" ? (
+      {mudaosNav !== "agents" ? (
+        <MudaOSPanel activeNav={mudaosNav} onSelectNav={setMudaosNav} />
+      ) : state.activeView === "team-map" ? (
         <TeamMapPage />
       ) : state.activeView === "files" ? (
         <FilesView />
