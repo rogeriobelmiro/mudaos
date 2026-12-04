@@ -230,6 +230,9 @@ export function MudaOSPanel({
   const [driveUrl, setDriveUrl] = useState("");
   const [syncingDrive, setSyncingDrive] = useState(false);
   const [docTitle, setDocTitle] = useState("");
+  const [docClient, setDocClient] = useState("");
+  const [docObjectives, setDocObjectives] = useState("");
+  const [docDeliverables, setDocDeliverables] = useState("");
   const [docFolder, setDocFolder] = useState("01_Projetos");
   const [docContent, setDocContent] = useState("");
   const [docTags, setDocTags] = useState("");
@@ -320,26 +323,47 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/pmaria/entries", {
+      const isProject = docFolder === "01_Projetos" || docFolder.toLowerCase().includes("projetos");
+      const url = isProject ? "/api/mudaos/pmaria/projects" : "/api/mudaos/pmaria/entries";
+      const payload = isProject
+        ? {
+            kind: pmariaKind,
+            title: docTitle.trim(),
+            client: docClient.trim() || undefined,
+            description: docContent.trim() || undefined,
+            objectives: docObjectives.split("\n").map((s) => s.trim()).filter(Boolean),
+            deliverables: docDeliverables.split("\n").map((s) => s.trim()).filter(Boolean),
+            tags: docTags,
+          }
+        : {
+            kind: pmariaKind,
+            folderPath: docFolder,
+            title: docTitle.trim(),
+            content: docContent,
+            tags: docTags,
+          };
+
+      const res = await serverFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: pmariaKind,
-          folderPath: docFolder,
-          title: docTitle.trim(),
-          content: docContent,
-          tags: docTags,
-        }),
+        body: JSON.stringify(payload),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Erro ao salvar documento.");
+      const json = (await res.json()) as { error?: string; relativePath?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao salvar no PMARIA.");
       setDocTitle("");
+      setDocClient("");
       setDocContent("");
+      setDocObjectives("");
+      setDocDeliverables("");
       setDocTags("");
-      setNotice("Documento salvo no Brain PMARIA e auditado.");
+      setNotice(
+        isProject
+          ? `Projeto provisionado com sucesso na estrutura do Google Drive (${json.relativePath || "1 Projetos"}) e salvo no banco!`
+          : "Documento salvo no Brain PMARIA e auditado.",
+      );
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar documento.");
+      setError(err instanceof Error ? err.message : "Erro ao salvar no PMARIA.");
     } finally {
       setSavingDoc(false);
     }
@@ -944,7 +968,18 @@ export function MudaOSPanel({
                       onSubmit={handleSavePmariaDoc}
                       className="space-y-3 rounded-xl border border-hairline bg-card p-4"
                     >
-                      <h3 className="text-xs font-semibold text-ink">Novo Documento PMARIA</h3>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold text-ink">
+                          {docFolder === "01_Projetos" || docFolder.toLowerCase().includes("projetos")
+                            ? "Novo Projeto (Google Drive & Banco)"
+                            : "Novo Documento PMARIA"}
+                        </h3>
+                        {data?.pmaria.companyRootPath && (
+                          <span className="text-[10px] text-accent-text font-mono truncate max-w-[200px]" title={data.pmaria.companyRootPath}>
+                            Drive Conectado
+                          </span>
+                        )}
+                      </div>
                       <select
                         value={docFolder}
                         onChange={(e) => setDocFolder(e.target.value)}
@@ -956,20 +991,63 @@ export function MudaOSPanel({
                           </option>
                         ))}
                       </select>
-                      <input
-                        required
-                        value={docTitle}
-                        onChange={(e) => setDocTitle(e.target.value)}
-                        placeholder="Título do documento"
-                        className={inputClass}
-                      />
-                      <textarea
-                        rows={6}
-                        value={docContent}
-                        onChange={(e) => setDocContent(e.target.value)}
-                        placeholder="Conteúdo Markdown, playbook, regras ou memória corporativa..."
-                        className={inputClass}
-                      />
+
+                      {docFolder === "01_Projetos" || docFolder.toLowerCase().includes("projetos") ? (
+                        <>
+                          <input
+                            required
+                            value={docTitle}
+                            onChange={(e) => setDocTitle(e.target.value)}
+                            placeholder="Nome do Projeto (ex.: Campanha Black Friday)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={docClient}
+                            onChange={(e) => setDocClient(e.target.value)}
+                            placeholder="Cliente ou Área (ex.: Objetiva Fotos, Muda Digital)"
+                            className={inputClass}
+                          />
+                          <textarea
+                            rows={3}
+                            value={docContent}
+                            onChange={(e) => setDocContent(e.target.value)}
+                            placeholder="Descrição e briefing do projeto..."
+                            className={inputClass}
+                          />
+                          <textarea
+                            rows={3}
+                            value={docObjectives}
+                            onChange={(e) => setDocObjectives(e.target.value)}
+                            placeholder="Objetivos (um por linha)"
+                            className={inputClass}
+                          />
+                          <textarea
+                            rows={3}
+                            value={docDeliverables}
+                            onChange={(e) => setDocDeliverables(e.target.value)}
+                            placeholder="Entregáveis (um por linha)"
+                            className={inputClass}
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            required
+                            value={docTitle}
+                            onChange={(e) => setDocTitle(e.target.value)}
+                            placeholder="Título do documento"
+                            className={inputClass}
+                          />
+                          <textarea
+                            rows={6}
+                            value={docContent}
+                            onChange={(e) => setDocContent(e.target.value)}
+                            placeholder="Conteúdo Markdown, playbook, regras ou memória corporativa..."
+                            className={inputClass}
+                          />
+                        </>
+                      )}
+
                       <input
                         value={docTags}
                         onChange={(e) => setDocTags(e.target.value)}
@@ -982,7 +1060,9 @@ export function MudaOSPanel({
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        Salvar no Brain PMARIA
+                        {docFolder === "01_Projetos" || docFolder.toLowerCase().includes("projetos")
+                          ? "Criar Projeto no Google Drive & Banco"
+                          : "Salvar no Brain PMARIA"}
                       </button>
                     </form>
                   </div>

@@ -120,7 +120,7 @@ import { appSandboxRule, connectorCallFromFrame, connectorRefusalText, connector
 import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { createCliLogin } from "./routes/cli-login.ts"; import { createStarterAwake } from "./host/starter-awake.ts"; import { createStarterCaps } from "./host/starter-caps.ts"; import { createStarterRoutineWake, workInFlight, type StarterRoutineWake } from "./host/starter-routine-wake.ts"; import { createStarterAwakeRoutes } from "./routes/starter-awake.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readTeamRolesWith } from "./chief-level.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
 import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
-import { buildPmariaPromptBlock } from "./mudaos/store.ts";
+import { buildPmariaPromptBlock, parseAndExecutePmariaBlocks } from "./mudaos/store.ts";
 import { startMudaosScheduler } from "./mudaos/scheduler.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
@@ -6341,6 +6341,23 @@ bus.subscribe((event: RuntimeEvent) => {
     }
     const message = pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(event.type === "item.completed" && event.itemId ? { itemId: event.itemId } : {}) });
     if (!replayed && message.text) automaticTitles.assistantReply(event.threadId, turnId, message.text);
+    if (!replayed && spoken.text && spoken.text.includes("```pmaria_project")) {
+      try {
+        const created = parseAndExecutePmariaBlocks(spoken.text, speaker?.name || bot?.name || "Orquestrador");
+        for (const proj of created) {
+          store.appendMessage(event.threadId, {
+            role: "bot",
+            kind: "activity",
+            tool: {
+              name: `pmaria: Projeto '${proj.entry.title}' provisionado no Google Drive (${proj.relativePath || "1 Projetos"}) e salvo no banco de dados`,
+              ok: true,
+            },
+          });
+        }
+      } catch (err) {
+        console.warn("Erro ao provisionar projeto PMARIA:", err);
+      }
+    }
     lastReply.set(event.threadId, spoken.text);
   };
   const landParkedFiles = () => {

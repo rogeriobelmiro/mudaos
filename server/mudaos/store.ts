@@ -454,10 +454,169 @@ export function searchPmaria(query: string, kind?: "COMPANY" | "PERSONAL"): Pmar
   });
 }
 
+export function getPmariaRoot(kind: "COMPANY" | "PERSONAL" = "COMPANY"): string {
+  const state = getPmaria();
+  if (kind === "PERSONAL" && state.personalRootPath && existsSync(state.personalRootPath)) {
+    return state.personalRootPath;
+  }
+  if (state.companyRootPath && existsSync(state.companyRootPath)) {
+    return state.companyRootPath;
+  }
+  const home = process.env.HOME || "";
+  const candidates = [
+    join(home, "Google Drive/Meu Drive/Br[AI]n"),
+    join(home, "Google Drive/Meu Drive/PMARIA"),
+    join(home, "Google Drive/My Drive/PMARIA"),
+    join(home, "Library/CloudStorage/GoogleDrive-reaseams@gmail.com/Meu Drive/Br[AI]n"),
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) {
+      state.companyRootPath = c;
+      savePmaria(state);
+      return c;
+    }
+  }
+  return state.companyRootPath || "";
+}
+
+export interface CreateProjectInput {
+  title: string;
+  client?: string;
+  description?: string;
+  objectives?: string[];
+  deliverables?: string[];
+  content?: string;
+  tags?: string[];
+  kind?: "COMPANY" | "PERSONAL";
+  actor?: string;
+}
+
+export function createPmariaProject(input: CreateProjectInput): {
+  entry: PmariaEntry;
+  fullPath?: string;
+  relativePath?: string;
+} {
+  const root = getPmariaRoot(input.kind ?? "COMPANY");
+  const cleanTitle = input.title.trim();
+  const cleanClient = input.client?.trim() || "";
+  const folderName = cleanClient ? `${cleanClient} - ${cleanTitle}` : cleanTitle;
+  const safeFolderName = folderName.replace(/[/\\:*?"<>|]/g, "_");
+
+  const now = new Date();
+  const nowPt = now.toLocaleDateString("pt-BR");
+
+  const objectivesList = (input.objectives ?? []).filter(Boolean);
+  const deliverablesList = (input.deliverables ?? []).filter(Boolean);
+
+  const planoMarkdown = [
+    `# ${safeFolderName}`,
+    "",
+    `> Projeto criado pelo Orquestrador MudaOS em ${nowPt}.`,
+    cleanClient ? `> Cliente: **${cleanClient}**` : "",
+    input.description ? `\n## Descrição\n${input.description.trim()}` : "",
+    objectivesList.length ? `\n## Objetivos\n${objectivesList.map((o) => `- ${o}`).join("\n")}` : "",
+    deliverablesList.length ? `\n## Entregáveis\n${deliverablesList.map((d) => `- [ ] ${d}`).join("\n")}` : "",
+    input.content ? `\n---\n\n${input.content.trim()}` : "",
+  ]
+    .filter((p) => p !== null && p !== undefined && p !== "")
+    .join("\n");
+
+  let fullPath: string | undefined;
+  let relativePath: string | undefined;
+
+  if (root && existsSync(root)) {
+    const projCandidates = ["1 Projetos", "01_Projetos", "Projetos"];
+    const projFolder = projCandidates.find((f) => existsSync(join(root, f))) || "1 Projetos";
+    const projectDir = join(root, projFolder, safeFolderName);
+    mkdirSync(projectDir, { recursive: true });
+
+    const planoFile = join(projectDir, "PLANO.md");
+    writeFileSync(planoFile, planoMarkdown, "utf8");
+    fullPath = planoFile;
+    relativePath = `${projFolder}/${safeFolderName}/PLANO.md`;
+
+    // Also update 2 Memória/memory.md if present
+    const memCandidates = ["2 Memória", "2 Memória", "02_Missoes_e_Areas", "Memória"];
+    const memFolder = memCandidates.find((f) => existsSync(join(root, f)));
+    if (memFolder) {
+      const memFile = join(root, memFolder, "memory.md");
+      if (existsSync(memFile)) {
+        try {
+          let memContent = readFileSync(memFile, "utf8");
+          const updateItem = `- [ ] **${safeFolderName}** (criado em ${nowPt}): ${input.description || "Iniciado pelo Orquestrador"}`;
+          if (!memContent.includes(safeFolderName)) {
+            if (memContent.includes("## 1. Processo da vez")) {
+              memContent = memContent.replace(
+                "## 1. Processo da vez",
+                `### Projetos Ativos (MudaOS)\n${updateItem}\n\n## 1. Processo da vez`,
+              );
+            } else {
+              memContent += `\n\n### Projetos Ativos (MudaOS)\n${updateItem}\n`;
+            }
+            writeFileSync(memFile, memContent, "utf8");
+          }
+        } catch (err) {
+          console.warn("Could not update memory.md:", err);
+        }
+      }
+    }
+  }
+
+  const entry = upsertPmariaEntry({
+    kind: input.kind || "COMPANY",
+    folderPath: "01_Projetos",
+    title: safeFolderName,
+    content: planoMarkdown,
+    tags: ["projeto", ...(cleanClient ? [cleanClient.toLowerCase()] : []), ...(input.tags ?? [])],
+    sourceType: "AGENT_REPORT",
+    relativePath,
+  });
+
+  appendAudit({
+    actor: input.actor || "Orquestrador MudaOS",
+    action: "CREATE_PROJECT",
+    resourceType: "PMARIA",
+    resourceId: entry.id,
+    severity: "INFO",
+    detail: `Projeto '${safeFolderName}' provisionado na estrutura do Google Drive (${relativePath || "Google Drive"}) e persistido no banco de dados.`,
+  });
+
+  return { entry, fullPath, relativePath };
+}
+
+export function parseAndExecutePmariaBlocks(
+  text: string,
+  actor = "Orquestrador MudaOS",
+): Array<{ entry: PmariaEntry; fullPath?: string; relativePath?: string }> {
+  const regex = /```pmaria_project\s*([\s\S]*?)```/gi;
+  const matches = [...text.matchAll(regex)];
+  const results: Array<{ entry: PmariaEntry; fullPath?: string; relativePath?: string }> = [];
+
+  for (const match of matches) {
+    const rawJson = match[1]?.trim();
+    if (!rawJson) continue;
+    try {
+      const parsed = JSON.parse(rawJson) as CreateProjectInput;
+      if (parsed && typeof parsed.title === "string" && parsed.title.trim()) {
+        const res = createPmariaProject({
+          ...parsed,
+          actor,
+        });
+        results.push(res);
+      }
+    } catch (err) {
+      console.warn("Falha ao parsear bloco pmaria_project:", err);
+    }
+  }
+
+  return results;
+}
+
 export function buildPmariaPromptBlock(query: string, includePersonal: boolean): string {
   const state = getPmaria();
   const company = getCompany();
   const library = listLibraryItems();
+  const root = getPmariaRoot("COMPANY");
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9à-ú]+/i)
@@ -492,8 +651,6 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  if (scored.length === 0 && matchedSkills.length === 0) return "";
-
   const skillLines = matchedSkills.map(
     (sk) => `- [MudaOS Skill /${sk.title}]:\n${sk.content.slice(0, 1200)}`,
   );
@@ -503,8 +660,25 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
       `- [${entry.kind}/${entry.folderPath}] ${entry.title}:\n${entry.content.slice(0, 600)}`,
   );
 
+  const pmariaDirectives = [
+    `[MudaOS Brain PMARIA & Orquestração Integrada ao Google Drive]`,
+    `Diretório Base PMARIA no Google Drive: ${root || "Conectado"}`,
+    `Estrutura PMARIA Corporativa:`,
+    `- 1 Projetos: Projetos ativos (<Cliente> - <o que é>/PLANO.md)`,
+    `- 2 Memória: Memória da IA (me.md, memory.md, mapa-de-agentes.md, agents, rotinas, skills)`,
+    `- 3 Áreas: Responsabilidades contínuas, clientes e produtos`,
+    `- 4 Recursos: Modelos, playbooks, referências`,
+    `- 5 Inbox: Caixa de entrada temporária`,
+    `- 6 Arquivo: Projetos encerrados`,
+    `Regra do Orquestrador: Ao ser solicitado para criar ou planejar um projeto para o usuário ou cliente, você DEVE estruturar o projeto e incluir no final da resposta o bloco de provisionamento automático do MudaOS:`,
+    "```pmaria_project",
+    `{ "title": "Nome do Projeto", "client": "Nome do Cliente ou Empresa", "description": "Resumo do projeto", "objectives": ["Objetivo 1", "..."], "deliverables": ["Entregável 1", "..."] }`,
+    "```",
+    `O MudaOS criará automaticamente o diretório no Google Drive (${root}/1 Projetos/<Cliente> - <Nome>/PLANO.md), atualizará o memory.md e persistirá no banco de dados e auditoria imutável.`,
+  ];
+
   return [
-    `[MudaOS Brain PMARIA — Empresa: ${company.name}]`,
+    pmariaDirectives.join("\n"),
     company.privacyPolicy ? `Política de Privacidade: ${company.privacyPolicy}` : "",
     ...skillLines,
     ...lines,

@@ -6,6 +6,7 @@ import { getPostgresStatus, syncTenantToPostgres } from "./pg-tenant.ts";
 import {
   appendAudit,
   createOrSwitchTenant,
+  createPmariaProject,
   createVaultSecret,
   deleteLibraryItem,
   deletePmariaEntry,
@@ -268,6 +269,51 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         detail: `[${kind}/${folderPath}] ${entry.title}`,
       });
       return json(res, 200, { entry });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/pmaria/projects") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      if (!title) return json(res, 400, { error: "Título do projeto é obrigatório." });
+      const client = typeof body.client === "string" ? body.client : undefined;
+      const description = typeof body.description === "string" ? body.description : undefined;
+      const objectives = Array.isArray(body.objectives)
+        ? body.objectives.map(String)
+        : typeof body.objectives === "string"
+          ? String(body.objectives).split("\n").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+      const deliverables = Array.isArray(body.deliverables)
+        ? body.deliverables.map(String)
+        : typeof body.deliverables === "string"
+          ? String(body.deliverables).split("\n").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+      const content = typeof body.content === "string" ? body.content : undefined;
+      const tags = Array.isArray(body.tags)
+        ? body.tags.map(String)
+        : typeof body.tags === "string"
+          ? String(body.tags).split(",").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+      const kind = body.kind === "PERSONAL" ? "PERSONAL" : "COMPANY";
+
+      const created = createPmariaProject({
+        title,
+        client,
+        description,
+        objectives,
+        deliverables,
+        content,
+        tags,
+        kind,
+        actor: actorLabel(ctx),
+      });
+
+      return json(res, 200, {
+        ok: true,
+        entry: created.entry,
+        fullPath: created.fullPath,
+        relativePath: created.relativePath,
+        pmaria: getPmaria(),
+      });
     }
 
     if (method === "DELETE" && path === "/api/mudaos/pmaria/entries") {
