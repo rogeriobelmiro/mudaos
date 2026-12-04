@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
+  Bot,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   Database,
   Download,
   Eye,
@@ -126,12 +129,38 @@ interface OverviewPayload {
 }
 
 type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit";
+export type MudaOSNavId = "agents" | TabId;
 
-export function MudaOSSuite() {
+const MUDAOS_NAV_ITEMS: Array<{
+  id: MudaOSNavId;
+  label: string;
+  icon: typeof Bot;
+}> = [
+  { id: "agents", label: "Agentes", icon: Bot },
+  { id: "pmaria", label: "Brain PMARIA", icon: Database },
+  { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
+  { id: "watchers", label: "Vigias 24/7", icon: Workflow },
+  { id: "vault", label: "Cofre (AES-256)", icon: Lock },
+  { id: "company", label: "Empresa & Times", icon: Building2 },
+  { id: "audit", label: "Auditoria", icon: ShieldCheck },
+];
+
+export function MudaOSSuite({
+  activeNav,
+  onSelectNav,
+}: {
+  activeNav: MudaOSNavId;
+  onSelectNav: (nav: MudaOSNavId) => void;
+}) {
   const { state: mudaBotState } = useStore();
   const availableBots = mudaBotState.bots.filter((b) => !b.hidden);
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<TabId>("pmaria");
+  const [collapsed, setCollapsed] = useState(false);
+  const open = activeNav !== "agents";
+  const tab: TabId = open ? activeNav : "pmaria";
+  const setOpen = (next: boolean) => {
+    if (!next) onSelectNav("agents");
+  };
+  const setTab = (next: TabId) => onSelectNav(next);
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,14 +248,14 @@ export function MudaOSSuite() {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
         e.preventDefault();
-        setOpen((prev) => !prev);
+        onSelectNav(open ? "agents" : "pmaria");
       } else if (e.key === "Escape" && open) {
-        setOpen(false);
+        onSelectNav("agents");
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, onSelectNav]);
 
   async function handleSavePmariaDoc(e: React.FormEvent) {
     e.preventDefault();
@@ -632,15 +661,54 @@ export function MudaOSSuite() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Abrir módulos corporativos MudaOS (Cmd/Ctrl+Shift+M)"
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-hairline bg-card px-3.5 py-2 text-xs font-semibold text-ink shadow-lg transition hover:bg-raised-hover active:bg-ink/[0.08]"
+      <aside
+        aria-label="Menu MudaOS"
+        className={`flex shrink-0 flex-col border-r border-edge bg-panel py-3 transition-all ${
+          collapsed ? "w-14 items-center px-1.5" : "w-48 px-2.5"
+        }`}
       >
-        <Layers className="h-3.5 w-3.5 text-accent-text" />
-        MudaOS
-      </button>
+        <div className={`mb-3 flex items-center ${collapsed ? "justify-center" : "justify-between px-1.5"}`}>
+          {!collapsed && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Layers className="h-3.5 w-3.5 text-accent-text" />
+              MudaOS
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? "Expandir menu MudaOS" : "Recolher menu MudaOS"}
+            className="rounded-md p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+          >
+            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+
+        <nav className="flex flex-1 flex-col gap-1">
+          {MUDAOS_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectNav(item.id)}
+                title={item.label}
+                className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                  collapsed ? "justify-center" : ""
+                } ${
+                  isActive
+                    ? "bg-raised text-accent-text ring-1 ring-accent-border"
+                    : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
 
       {open && (
         <div
