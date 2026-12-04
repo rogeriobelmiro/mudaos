@@ -12,12 +12,12 @@ export interface PmariaFolderDef {
 }
 
 export const PMARIA_FOLDERS: PmariaFolderDef[] = [
-  { code: "P", path: "01_Projetos", label: "Projetos", description: "Iniciativas com prazo, entregáveis e escopo definido." },
-  { code: "M", path: "02_Missoes_e_Areas", label: "Missões & Áreas", description: "Responsabilidades contínuas, OKRs e áreas da empresa." },
-  { code: "A", path: "03_Arquivos_e_Dados", label: "Arquivos & Dados", description: "Documentos base, contratos, planilhas e referências." },
-  { code: "R", path: "04_Recursos_e_Rotinas", label: "Recursos & Rotinas", description: "Playbooks, checklists, SLAs e templates da equipe." },
-  { code: "I", path: "05_IA_Brain_e_Agentes", label: "IA, Brain & Agentes", description: "Instruções dos agentes, relatórios e memória corporativa." },
-  { code: "A2", path: "06_Arquivo_Morto", label: "Arquivo Morto", description: "Histórico encerrado e registros de referência." },
+  { code: "P", path: "01_Projetos", label: "Projetos", description: "Iniciativas com prazo e escopo definido." },
+  { code: "M", path: "02_Memoria", label: "Memória", description: "Memória da IA: me.md, memory.md, mapa de agentes, rotinas, skills e processos." },
+  { code: "A", path: "03_Areas", label: "Áreas", description: "Responsabilidades contínuas: Clientes, Comercial, Financeiro, Marketing, Produtos SaaS." },
+  { code: "R", path: "04_Recursos", label: "Recursos", description: "Modelos, prompts, playbooks, cursos e referências." },
+  { code: "I", path: "05_Inbox", label: "Inbox", description: "Caixa de entrada temporária: triagem semanal de materiais e relatórios." },
+  { code: "A2", path: "06_Arquivo", label: "Arquivo", description: "Histórico: projetos concluídos ou desativados." },
 ];
 
 export interface MudaTeam {
