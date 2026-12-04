@@ -26,6 +26,11 @@ cloudflare/control-plane/worker-configuration.d.ts
 .claude/worktrees/
 .vercel/
 .pi/
+.next/
+.pnpm-store/
+prisma/*.db
+prisma/*.db-journal
+*.db
 
 # Release signing material. The signing keys for the mobile stores belong to the
 # maintainer and never enter this repository; these patterns are the second line
