@@ -14,15 +14,18 @@ import {
   Loader2,
   Lock,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
+  Save,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   Workflow,
+  X,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
 import { useStore } from "@/state/store";
@@ -237,6 +240,12 @@ export function MudaOSPanel({
   const [docContent, setDocContent] = useState("");
   const [docTags, setDocTags] = useState("");
   const [savingDoc, setSavingDoc] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editFolder, setEditFolder] = useState("01_Projetos");
+  const [editContent, setEditContent] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [secretName, setSecretName] = useState("");
   const [secretCategory, setSecretCategory] = useState<PublicVaultSecret["category"]>("LLM");
@@ -417,7 +426,55 @@ export function MudaOSPanel({
 
   async function handleDeletePmaria(id: string) {
     await serverFetch(`/api/mudaos/pmaria/entries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (editingEntryId === id) cancelEditEntry();
     await loadOverview();
+  }
+
+  function startEditEntry(entry: PmariaEntry) {
+    setEditingEntryId(entry.id);
+    setEditTitle(entry.title);
+    setEditFolder(entry.folderPath);
+    setEditContent(entry.content);
+    setEditTags(entry.tags.join(", "));
+  }
+
+  function cancelEditEntry() {
+    setEditingEntryId(null);
+    setEditTitle("");
+    setEditFolder("01_Projetos");
+    setEditContent("");
+    setEditTags("");
+  }
+
+  async function handleSaveEditEntry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingEntryId || !editTitle.trim()) return;
+    setSavingEdit(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await serverFetch("/api/mudaos/pmaria/entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingEntryId,
+          kind: pmariaKind,
+          folderPath: editFolder,
+          title: editTitle.trim(),
+          content: editContent,
+          tags: editTags.split(",").map((s) => s.trim()).filter(Boolean),
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao atualizar registro.");
+      setNotice("Registro atualizado com sucesso no Brain PMARIA e no Google Drive!");
+      cancelEditEntry();
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao atualizar registro.");
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function handleCreateSecret(e: React.FormEvent) {
@@ -934,32 +991,130 @@ export function MudaOSPanel({
                             Nenhum documento nesta pasta ainda. Crie um ao lado ou escaneie sua pasta PMARIA.
                           </p>
                         ) : (
-                          filteredEntries.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className="rounded-xl border border-hairline bg-card p-3.5"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
-                                    {entry.folderPath}
+                          filteredEntries.map((entry) =>
+                            editingEntryId === entry.id ? (
+                              <form
+                                key={entry.id}
+                                onSubmit={handleSaveEditEntry}
+                                className="space-y-3 rounded-xl border border-accent/40 bg-card p-4 shadow-sm"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="text-xs font-semibold text-accent-text">
+                                    Editando Registro PMARIA
                                   </span>
-                                  <h4 className="mt-1 text-xs font-semibold text-ink">{entry.title}</h4>
+                                  <button
+                                    type="button"
+                                    onClick={cancelEditEntry}
+                                    className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                    aria-label="Cancelar edição"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeletePmaria(entry.id)}
-                                  className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
-                                  aria-label={`Remover ${entry.title}`}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                  <input
+                                    required
+                                    value={editTitle}
+                                    onChange={(e) => setEditTitle(e.target.value)}
+                                    placeholder="Título do documento / projeto"
+                                    className={inputClass}
+                                  />
+                                  <select
+                                    value={editFolder}
+                                    onChange={(e) => setEditFolder(e.target.value)}
+                                    className={inputClass}
+                                  >
+                                    {(data?.pmariaFolders ?? []).map((f) => (
+                                      <option key={f.path} value={f.path}>
+                                        {f.path} — {f.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <textarea
+                                  rows={8}
+                                  value={editContent}
+                                  onChange={(e) => setEditContent(e.target.value)}
+                                  placeholder="Conteúdo Markdown..."
+                                  className={inputClass}
+                                />
+                                <input
+                                  value={editTags}
+                                  onChange={(e) => setEditTags(e.target.value)}
+                                  placeholder="Tags separadas por vírgula"
+                                  className={inputClass}
+                                />
+                                <div className="flex items-center justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={cancelEditEntry}
+                                    className="rounded-lg border border-hairline px-3 py-1.5 text-xs text-ink-secondary hover:bg-ink/[0.06]"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    disabled={savingEdit}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+                                  >
+                                    {savingEdit ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Save className="h-3.5 w-3.5" />
+                                    )}
+                                    Salvar Alterações
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div
+                                key={entry.id}
+                                className="rounded-xl border border-hairline bg-card p-3.5 transition hover:border-hairline-prominent"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
+                                        {entry.folderPath}
+                                      </span>
+                                      {entry.relativePath && (
+                                        <span
+                                          className="max-w-[240px] truncate text-[10px] text-ink-tertiary font-mono"
+                                          title={entry.relativePath}
+                                        >
+                                          {entry.relativePath}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <h4 className="mt-1 text-xs font-semibold text-ink">{entry.title}</h4>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditEntry(entry)}
+                                      className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                      title="Editar registro"
+                                      aria-label={`Editar ${entry.title}`}
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleDeletePmaria(entry.id)}
+                                      className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                      title="Remover registro"
+                                      aria-label={`Remover ${entry.title}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[11px] text-ink-secondary">
+                                  {entry.content}
+                                </p>
                               </div>
-                              <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[11px] text-ink-secondary">
-                                {entry.content}
-                              </p>
-                            </div>
-                          ))
+                            ),
+                          )
                         )}
                       </div>
                     </div>

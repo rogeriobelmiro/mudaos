@@ -344,20 +344,41 @@ export function upsertPmariaEntry(input: {
   const state = getPmaria();
   const now = new Date().toISOString();
   const existingIdx = input.id ? state.entries.findIndex((e) => e.id === input.id) : -1;
+  const prev = existingIdx >= 0 ? state.entries[existingIdx] : undefined;
+  const relPath = input.relativePath ?? prev?.relativePath;
+
   const entry: PmariaEntry = {
-    id: existingIdx >= 0 ? state.entries[existingIdx].id : randomUUID(),
+    id: prev?.id ?? randomUUID(),
     kind: input.kind,
-    folderPath: input.folderPath || "01_Projetos",
+    folderPath: input.folderPath || prev?.folderPath || "01_Projetos",
     title: input.title.trim(),
     content: input.content,
-    tags: input.tags ?? [],
-    sourceType: input.sourceType ?? "NOTE",
-    relativePath: input.relativePath,
+    tags: input.tags ?? prev?.tags ?? [],
+    sourceType: input.sourceType ?? prev?.sourceType ?? "NOTE",
+    relativePath: relPath,
     updatedAt: now,
   };
+
   if (existingIdx >= 0) state.entries[existingIdx] = entry;
   else state.entries.unshift(entry);
   savePmaria(state);
+
+  // Se o registro tem arquivo correspondente no Google Drive / disco local, sincroniza a edição nele!
+  if (relPath) {
+    const root = getPmariaRoot(input.kind);
+    if (root) {
+      let targetFile = join(root, relPath);
+      try {
+        if (existsSync(targetFile) && statSync(targetFile).isDirectory()) {
+          targetFile = join(targetFile, "PLANO.md");
+        }
+        writeFileSync(targetFile, input.content, "utf8");
+      } catch (err) {
+        console.warn("Aviso ao sincronizar alteração para arquivo:", err);
+      }
+    }
+  }
+
   return entry;
 }
 
