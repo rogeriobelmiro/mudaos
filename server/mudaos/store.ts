@@ -311,7 +311,19 @@ export function saveCompany(company: MudaCompany): MudaCompany {
 }
 
 export function getPmaria(): PmariaState {
-  return readJson(join(mudaosDir(), "pmaria.json"), defaultPmaria);
+  const state = readJson(join(mudaosDir(), "pmaria.json"), defaultPmaria);
+  let changed = false;
+  for (const entry of state.entries) {
+    if (entry.relativePath) {
+      const correct = inferPmariaFolder(entry.relativePath);
+      if (entry.folderPath !== correct) {
+        entry.folderPath = correct;
+        changed = true;
+      }
+    }
+  }
+  if (changed) writeJson(join(mudaosDir(), "pmaria.json"), state);
+  return state;
 }
 
 export function savePmaria(state: PmariaState): PmariaState {
@@ -360,13 +372,80 @@ export function deletePmariaEntry(id: string): boolean {
 
 const SCANNABLE_EXTS = new Set([".md", ".txt", ".json", ".csv", ".yaml", ".yml"]);
 
-function inferPmariaFolder(relPath: string): string {
-  const lower = relPath.toLowerCase();
-  for (const folder of PMARIA_FOLDERS) {
-    if (lower.includes(folder.path.toLowerCase()) || lower.startsWith(folder.path.slice(0, 2))) {
-      return folder.path;
-    }
+export function inferPmariaFolder(relPath: string): string {
+  const clean = relPath
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  // 1. Projetos (1 Projetos, 01_Projetos, 1_Projetos, etc.)
+  if (
+    clean.startsWith("1 ") ||
+    clean.startsWith("1_") ||
+    clean.startsWith("1-") ||
+    clean.startsWith("01") ||
+    clean.includes("projeto")
+  ) {
+    return "01_Projetos";
   }
+
+  // 2. IA, Agentes e Inbox (2 Memória/agents, 5 Inbox, prompts de IA)
+  if (
+    clean.includes("agent") ||
+    clean.includes("brain") ||
+    clean.startsWith("5 ") ||
+    clean.startsWith("5_") ||
+    clean.startsWith("05") ||
+    clean.includes("inbox")
+  ) {
+    return "05_IA_Brain_e_Agentes";
+  }
+
+  // 3. Recursos e Rotinas (4 Recursos, 2 Memória/rotinas, 2 Memória/skills, playbooks)
+  if (
+    clean.startsWith("4 ") ||
+    clean.startsWith("4_") ||
+    clean.startsWith("04") ||
+    clean.includes("rotina") ||
+    clean.includes("skill") ||
+    clean.includes("recurso")
+  ) {
+    return "04_Recursos_e_Rotinas";
+  }
+
+  // 4. Arquivo Morto (6 Arquivo, 06_Arquivo_Morto, etc.)
+  if (
+    clean.startsWith("6 ") ||
+    clean.startsWith("6_") ||
+    clean.startsWith("06") ||
+    clean.includes("arquivo morto") ||
+    clean.includes("arquivo/")
+  ) {
+    return "06_Arquivo_Morto";
+  }
+
+  // 5. Missões e Áreas / Memória corporativa (2 Memória/me.md, memory.md, etc.)
+  if (
+    clean.startsWith("2 ") ||
+    clean.startsWith("2_") ||
+    clean.startsWith("02") ||
+    clean.includes("memoria") ||
+    clean.includes("missao")
+  ) {
+    return "02_Missoes_e_Areas";
+  }
+
+  // 6. Áreas contínuas, clientes e arquivos (3 Áreas, 03_Arquivos_e_Dados)
+  if (
+    clean.startsWith("3 ") ||
+    clean.startsWith("3_") ||
+    clean.startsWith("03") ||
+    clean.includes("area") ||
+    clean.includes("cliente")
+  ) {
+    return "03_Arquivos_e_Dados";
+  }
+
   return "03_Arquivos_e_Dados";
 }
 
@@ -382,13 +461,75 @@ export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSON
   let imported = 0;
   let updated = 0;
   let skipped = 0;
-  const maxFiles = 80;
+  const maxFiles = 300;
 
-  function walk(dir: string) {
-    if (imported + updated >= maxFiles) return;
-    for (const item of readdirSync(dir)) {
+  // Especificamente mapear subpastas de 1 Projetos / 01_Projetos como Projetos
+  const projFolderNames = ["1 Projetos", "01_Projetos", "Projetos"];
+  for (const pf of projFolderNames) {
+    const pfPath = join(rootDir, pf);
+    if (existsSync(pfPath) && statSync(pfPath).isDirectory()) {
+      for (const item of readdirSync(pfPath)) {
+        if (item.startsWith(".") || item === "node_modules" || item.toLowerCase().endsWith(".md")) continue;
+        const itemFull = join(pfPath, item);
+        try {
+          if (statSync(itemFull).isDirectory()) {
+            const rel = `${pf}/${item}`;
+            let content = `# ${item}\n\n> Projeto da empresa no Google Drive (${rel}).`;
+            const planoPath = join(itemFull, "PLANO.md");
+            const readmePath = join(itemFull, "README.md");
+            if (existsSync(planoPath)) content = readFileSync(planoPath, "utf8").slice(0, 25_000);
+            else if (existsSync(readmePath)) content = readFileSync(readmePath, "utf8").slice(0, 25_000);
+
+            const existing = state.entries.find(
+              (e) => e.kind === kind && (e.relativePath === rel || e.relativePath === `${rel}/PLANO.md` || e.title === item),
+            );
+            if (existing) {
+              existing.folderPath = "01_Projetos";
+              existing.content = content;
+              existing.title = item;
+              existing.updatedAt = new Date().toISOString();
+              updated++;
+            } else {
+              state.entries.unshift({
+                id: randomUUID(),
+                kind,
+                folderPath: "01_Projetos",
+                title: item,
+                content,
+                tags: ["projeto", kind.toLowerCase()],
+                sourceType: "LOCAL_SCAN",
+                relativePath: rel,
+                updatedAt: new Date().toISOString(),
+              });
+              imported++;
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  const IGNORED_DIRS = new Set([
+    "node_modules",
+    ".git",
+    ".next",
+    ".pnpm-store",
+    "se travar",
+    "kit workshop empresa em dobro 2.0",
+  ]);
+
+  function walk(dir: string, depth = 0) {
+    if (depth > 4 || imported + updated >= maxFiles) return;
+    let items: string[];
+    try {
+      items = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const item of items) {
       if (imported + updated >= maxFiles) return;
-      if (item.startsWith(".") || item === "node_modules") continue;
+      const lowerItem = item.toLowerCase();
+      if (item.startsWith(".") || IGNORED_DIRS.has(lowerItem)) continue;
       const full = join(dir, item);
       let st;
       try {
@@ -397,7 +538,7 @@ export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSON
         continue;
       }
       if (st.isDirectory()) {
-        walk(full);
+        walk(full, depth + 1);
       } else if (st.isFile()) {
         const ext = extname(item).toLowerCase();
         if (!SCANNABLE_EXTS.has(ext) || st.size > 250_000) {
@@ -431,7 +572,7 @@ export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSON
     }
   }
 
-  walk(rootDir);
+  walk(rootDir, 0);
   if (kind === "COMPANY") state.companyRootPath = rootDir;
   else state.personalRootPath = rootDir;
   state.lastScannedAt = new Date().toISOString();
