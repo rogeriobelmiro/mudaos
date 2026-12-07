@@ -1375,15 +1375,15 @@ export function MudaOSPanel({
                       <button
                         type="button"
                         onClick={async () => {
-                          if (!pmariaRoot.trim()) return;
+                          if (!scanPath.trim()) return;
                           const res = await serverFetch("/api/mudaos/pmaria/init-brain", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ targetDir: pmariaRoot.trim() }),
+                            body: JSON.stringify({ targetDir: scanPath.trim() }),
                           });
                           if (res.ok) {
                             setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
-                            await refresh();
+                            await loadOverview();
                           } else {
                             const err = await res.json().catch(() => ({}));
                             setError(err.error || "Erro ao inicializar Br[AI]n.");
