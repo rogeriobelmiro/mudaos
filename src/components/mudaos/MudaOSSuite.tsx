@@ -40,6 +40,8 @@ interface PmariaFolderDef {
 interface PmariaEntry {
   id: string;
   kind: "COMPANY" | "PERSONAL";
+  workspaceId?: string | null;
+  teamId?: string | null;
   folderPath: string;
   title: string;
   content: string;
@@ -57,7 +59,7 @@ interface MudaCompany {
   monthlyCreditLimit: number;
   privacyPolicy: string;
   teams: Array<{ id: string; name: string; description: string; lead: string; allowedBotIds?: string[] }>;
-  workspaces: Array<{ id: string; name: string; teamId: string | null; description: string; instructions: string }>;
+  workspaces: Array<{ id: string; name: string; teamId: string | null; teamIds?: string[]; description: string; instructions: string }>;
   activeWorkspaceId?: string;
   members?: Array<{ id: string; name: string; email: string; role: string; teamId?: string | null; monthlyCreditCap: number }>;
 }
@@ -239,6 +241,8 @@ export function MudaOSPanel({
   const [docFolder, setDocFolder] = useState("01_Projetos");
   const [docContent, setDocContent] = useState("");
   const [docTags, setDocTags] = useState("");
+  const [docWorkspaceId, setDocWorkspaceId] = useState("");
+  const [docTeamId, setDocTeamId] = useState("");
   const [savingDoc, setSavingDoc] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -267,6 +271,7 @@ export function MudaOSPanel({
   const [newWsName, setNewWsName] = useState("");
   const [newWsDesc, setNewWsDesc] = useState("");
   const [newWsInstructions, setNewWsInstructions] = useState("");
+  const [newWsTeamIds, setNewWsTeamIds] = useState<string[]>([]);
   const [editingWsId, setEditingWsId] = useState<string | null>(null);
   const [newTenantName, setNewTenantName] = useState("");
   const [newMemberName, setNewMemberName] = useState("");
@@ -374,6 +379,8 @@ export function MudaOSPanel({
             title: docTitle.trim(),
             content: docContent,
             tags: docTags,
+            workspaceId: docWorkspaceId || null,
+            teamId: docTeamId || null,
           };
 
       const res = await serverFetch(url, {
@@ -630,6 +637,7 @@ export function MudaOSPanel({
             name: newWsName.trim(),
             description: newWsDesc.trim(),
             instructions: newWsInstructions.trim(),
+            teamIds: newWsTeamIds,
           },
         }
       : {
@@ -637,6 +645,7 @@ export function MudaOSPanel({
             name: newWsName.trim(),
             description: newWsDesc.trim(),
             instructions: newWsInstructions.trim(),
+            teamIds: newWsTeamIds,
           },
         };
     const res = await mudaFetch("/api/mudaos/company", {
@@ -649,6 +658,7 @@ export function MudaOSPanel({
       setNewWsName("");
       setNewWsDesc("");
       setNewWsInstructions("");
+      setNewWsTeamIds([]);
       setNotice(editingWsId ? "Workspace atualizado." : "Workspace criado.");
       await loadOverview();
     }
@@ -1234,10 +1244,20 @@ export function MudaOSPanel({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
                                         {entry.folderPath}
                                       </span>
+                                      {entry.workspaceId && (
+                                        <span className="rounded bg-control px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                                          WS: {data?.company.workspaces.find((w) => w.id === entry.workspaceId)?.name ?? entry.workspaceId}
+                                        </span>
+                                      )}
+                                      {entry.teamId && (
+                                        <span className="rounded bg-control px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                                          Time: {data?.company.teams.find((t) => t.id === entry.teamId)?.name ?? entry.teamId}
+                                        </span>
+                                      )}
                                       {entry.relativePath && (
                                         <span
                                           className="max-w-[240px] truncate text-[10px] text-ink-tertiary font-mono"
@@ -1370,6 +1390,32 @@ export function MudaOSPanel({
                         placeholder="Tags separadas por vírgula"
                         className={inputClass}
                       />
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={docWorkspaceId}
+                          onChange={(e) => setDocWorkspaceId(e.target.value)}
+                          className={inputClass}
+                        >
+                          <option value="">Workspace: Todos</option>
+                          {(data?.company.workspaces ?? []).map((w) => (
+                            <option key={w.id} value={w.id}>
+                              WS: {w.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={docTeamId}
+                          onChange={(e) => setDocTeamId(e.target.value)}
+                          className={inputClass}
+                        >
+                          <option value="">Time: Todos</option>
+                          {(data?.company.teams ?? []).map((t) => (
+                            <option key={t.id} value={t.id}>
+                              Time: {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <button
                         type="submit"
                         disabled={savingDoc}
@@ -2069,42 +2115,76 @@ export function MudaOSPanel({
                     <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
                       <h3 className="text-xs font-semibold text-ink">Workspaces ({data?.company.workspaces.length ?? 0})</h3>
                       <div className="space-y-1.5">
-                        {(data?.company.workspaces ?? []).map((w) => (
-                          <div key={w.id} className="flex items-start justify-between gap-2 rounded-lg bg-inset px-3 py-2 text-xs">
-                            <div className="min-w-0">
-                              <p className="font-medium text-ink">{w.name}</p>
-                              {w.description && <p className="text-[11px] text-ink-secondary">{w.description}</p>}
-                              {w.instructions && (
-                                <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-tertiary">
-                                  Instruções: {w.instructions}
-                                </p>
-                              )}
+                        {(data?.company.workspaces ?? []).map((w) => {
+                          const linkedTeamIds = w.teamIds?.length ? w.teamIds : w.teamId ? [w.teamId] : [];
+                          const linkedTeams = (data?.company.teams ?? []).filter((t) => linkedTeamIds.includes(t.id));
+                          const wsBotIds = new Set<string>();
+                          let hasUnrestricted = linkedTeams.length === 0;
+                          for (const lt of linkedTeams) {
+                            if (!lt.allowedBotIds?.length) hasUnrestricted = true;
+                            else lt.allowedBotIds.forEach((id) => wsBotIds.add(id));
+                          }
+                          const wsBots = hasUnrestricted
+                            ? availableBots
+                            : availableBots.filter((b) => wsBotIds.has(b.id));
+                          return (
+                            <div key={w.id} className="flex items-start justify-between gap-2 rounded-lg bg-inset px-3 py-2 text-xs">
+                              <div className="min-w-0 space-y-1">
+                                <p className="font-medium text-ink">{w.name}</p>
+                                {w.description && <p className="text-[11px] text-ink-secondary">{w.description}</p>}
+                                {w.instructions && (
+                                  <p className="line-clamp-2 text-[10px] text-ink-tertiary">
+                                    Instruções: {w.instructions}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
+                                  <span className="text-ink-tertiary">Times:</span>
+                                  {linkedTeams.length === 0 ? (
+                                    <span className="text-ink-secondary">Todos</span>
+                                  ) : (
+                                    linkedTeams.map((lt) => (
+                                      <span key={lt.id} className="rounded bg-raised px-1.5 py-0.5 text-accent-text">
+                                        {lt.name}
+                                      </span>
+                                    ))
+                                  )}
+                                  <span className="ml-1 text-ink-tertiary">
+                                    · Agentes ({hasUnrestricted ? "todos" : wsBots.length}):
+                                  </span>
+                                  {!hasUnrestricted && wsBots.map((b) => (
+                                    <span key={b.id} className="rounded bg-control px-1.5 py-0.5 text-ink-secondary">
+                                      {b.name}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingWsId(w.id);
+                                    setNewWsName(w.name);
+                                    setNewWsDesc(w.description || "");
+                                    setNewWsInstructions(w.instructions || "");
+                                    setNewWsTeamIds(linkedTeamIds);
+                                  }}
+                                  className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                  title="Editar workspace"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteWorkspace(w.id)}
+                                  className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                  title="Apagar workspace"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingWsId(w.id);
-                                  setNewWsName(w.name);
-                                  setNewWsDesc(w.description || "");
-                                  setNewWsInstructions(w.instructions || "");
-                                }}
-                                className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
-                                title="Editar workspace"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteWorkspace(w.id)}
-                                className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
-                                title="Apagar workspace"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                       <form onSubmit={handleAddWorkspace} className="space-y-2 pt-1">
                         <div className="flex gap-2">
@@ -2120,6 +2200,42 @@ export function MudaOSPanel({
                             placeholder="Descrição"
                             className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                           />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {newWsTeamIds.map((tid) => {
+                            const t = data?.company.teams.find((x) => x.id === tid);
+                            if (!t) return null;
+                            return (
+                              <button
+                                key={tid}
+                                type="button"
+                                onClick={() => setNewWsTeamIds((prev) => prev.filter((x) => x !== tid))}
+                                className="inline-flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-ink"
+                              >
+                                {t.name} ×
+                              </button>
+                            );
+                          })}
+                          <select
+                            aria-label="Vincular time ao workspace"
+                            value=""
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val && !newWsTeamIds.includes(val)) {
+                                setNewWsTeamIds((prev) => [...prev, val]);
+                              }
+                            }}
+                            className="rounded-lg border border-hairline bg-control px-2 py-1 text-[11px] text-ink"
+                          >
+                            <option value="">+ Vincular time...</option>
+                            {(data?.company.teams ?? [])
+                              .filter((t) => !newWsTeamIds.includes(t.id))
+                              .map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name}
+                                </option>
+                              ))}
+                          </select>
                         </div>
                         <div className="flex gap-2">
                           <input
@@ -2139,6 +2255,7 @@ export function MudaOSPanel({
                                 setNewWsName("");
                                 setNewWsDesc("");
                                 setNewWsInstructions("");
+                                setNewWsTeamIds([]);
                               }}
                               className="rounded-lg px-2 py-1.5 text-xs text-ink-secondary hover:text-ink"
                             >

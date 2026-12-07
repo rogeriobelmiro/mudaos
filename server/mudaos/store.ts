@@ -32,6 +32,7 @@ export interface MudaWorkspace {
   id: string;
   name: string;
   teamId: string | null;
+  teamIds?: string[];
   description: string;
   instructions: string;
 }
@@ -77,6 +78,8 @@ export interface PmariaEntry {
   id: string;
   kind: "COMPANY" | "PERSONAL";
   ownerEmail?: string;
+  workspaceId?: string | null;
+  teamId?: string | null;
   folderPath: string;
   title: string;
   content: string;
@@ -339,6 +342,8 @@ export function upsertPmariaEntry(input: {
   id?: string;
   kind: "COMPANY" | "PERSONAL";
   ownerEmail?: string;
+  workspaceId?: string | null;
+  teamId?: string | null;
   folderPath: string;
   title: string;
   content: string;
@@ -358,6 +363,8 @@ export function upsertPmariaEntry(input: {
     ...(input.kind === "PERSONAL" && (input.ownerEmail || prev?.ownerEmail)
       ? { ownerEmail: (input.ownerEmail ?? prev?.ownerEmail)!.toLowerCase() }
       : {}),
+    ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : prev?.workspaceId ? { workspaceId: prev.workspaceId } : {}),
+    ...(input.teamId !== undefined ? { teamId: input.teamId } : prev?.teamId ? { teamId: prev.teamId } : {}),
     folderPath: input.folderPath || prev?.folderPath || "01_Projetos",
     title: input.title.trim(),
     content: input.content,

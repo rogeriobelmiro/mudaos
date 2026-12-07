@@ -189,10 +189,12 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         const w = body.addWorkspace as Record<string, unknown>;
         const name = String(w.name ?? "").trim();
         if (!name) return json(res, 400, { error: "Nome do workspace obrigatório." });
+        const teamIds = Array.isArray(w.teamIds) ? w.teamIds.map(String) : [];
         current.workspaces.push({
           id: randomUUID(),
           name,
-          teamId: typeof w.teamId === "string" && w.teamId ? w.teamId : null,
+          teamId: typeof w.teamId === "string" && w.teamId ? w.teamId : (teamIds[0] ?? null),
+          teamIds,
           description: String(w.description ?? "").trim(),
           instructions: String(w.instructions ?? "").trim(),
         });
@@ -209,6 +211,10 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         if (typeof w.name === "string" && w.name.trim()) ws.name = w.name.trim();
         if (typeof w.description === "string") ws.description = w.description.trim();
         if (typeof w.instructions === "string") ws.instructions = w.instructions.trim();
+        if (Array.isArray(w.teamIds)) {
+          ws.teamIds = w.teamIds.map(String);
+          ws.teamId = ws.teamIds[0] ?? null;
+        }
         const saved = saveCompany(current);
         appendAudit({ actor: actorLabel(ctx), action: "WORKSPACE_UPDATED", resourceType: "COMPANY", resourceId: ws.id, severity: "INFO", detail: `Workspace "${ws.name}" atualizado.` });
         return json(res, 200, { company: saved });
@@ -351,6 +357,8 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         id: typeof body.id === "string" ? body.id : undefined,
         kind,
         ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
+        workspaceId: typeof body.workspaceId === "string" && body.workspaceId ? body.workspaceId : null,
+        teamId: typeof body.teamId === "string" && body.teamId ? body.teamId : null,
         folderPath,
         title,
         content,
