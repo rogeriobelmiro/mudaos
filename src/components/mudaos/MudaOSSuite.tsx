@@ -288,6 +288,7 @@ export function MudaOSPanel({
   );
 
   const [libKind, setLibKind] = useState<LibraryItem["kind"]>("SKILL");
+  const [editingLibId, setEditingLibId] = useState<string | null>(null);
   const [libTitle, setLibTitle] = useState("");
   const [libDesc, setLibDesc] = useState("");
   const [libContent, setLibContent] = useState("");
@@ -626,6 +627,7 @@ export function MudaOSPanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(editingLibId ? { id: editingLibId } : {}),
           kind: libKind,
           title: libTitle.trim(),
           description: libDesc.trim(),
@@ -635,6 +637,7 @@ export function MudaOSPanel({
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Erro ao salvar item.");
+      setEditingLibId(null);
       setLibTitle("");
       setLibDesc("");
       setLibContent("");
@@ -1355,6 +1358,22 @@ export function MudaOSPanel({
                               </button>
                               <button
                                 type="button"
+                                onClick={() => {
+                                  setEditingLibId(item.id);
+                                  setLibKind(item.kind);
+                                  setLibTitle(item.title);
+                                  setLibDesc(item.description || "");
+                                  setLibContent(item.content);
+                                  setLibTags(item.tags.join(", "));
+                                }}
+                                className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                aria-label={`Editar ${item.title}`}
+                                title="Editar"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => void handleDeleteLibrary(item.id)}
                                 className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                                 aria-label={`Remover ${item.title}`}
@@ -1375,7 +1394,26 @@ export function MudaOSPanel({
                     onSubmit={handleSaveLibrary}
                     className="space-y-3 rounded-xl border border-hairline bg-card p-4"
                   >
-                    <h3 className="text-xs font-semibold text-ink">Nova Skill / Playbook</h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-ink">
+                        {editingLibId ? "Editar Skill / Playbook" : "Nova Skill / Playbook"}
+                      </h3>
+                      {editingLibId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLibId(null);
+                            setLibTitle("");
+                            setLibDesc("");
+                            setLibContent("");
+                            setLibTags("");
+                          }}
+                          className="text-[11px] text-ink-secondary hover:text-ink"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </div>
                     <select
                       value={libKind}
                       onChange={(e) => setLibKind(e.target.value as LibraryItem["kind"])}
@@ -1418,7 +1456,7 @@ export function MudaOSPanel({
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Salvar na Biblioteca
+                      {editingLibId ? "Salvar Alterações" : "Salvar na Biblioteca"}
                     </button>
                   </form>
                 </div>
