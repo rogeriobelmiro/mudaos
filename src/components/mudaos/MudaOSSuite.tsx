@@ -58,6 +58,7 @@ interface MudaCompany {
   privacyPolicy: string;
   teams: Array<{ id: string; name: string; description: string; lead: string; allowedBotIds?: string[] }>;
   workspaces: Array<{ id: string; name: string; teamId: string | null; description: string; instructions: string }>;
+  activeWorkspaceId?: string;
   members?: Array<{ id: string; name: string; email: string; role: string; teamId?: string | null; monthlyCreditCap: number }>;
 }
 
@@ -861,6 +862,30 @@ export function MudaOSPanel({
         </div>
 
         <div className="flex items-center gap-2">
+          {(data?.company.workspaces?.length ?? 0) > 0 && (
+            <select
+              aria-label="Workspace ativo"
+              value={data?.company.activeWorkspaceId || data?.company.workspaces[0]?.id || ""}
+              onChange={async (e) => {
+                const res = await mudaFetch("/api/mudaos/company", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ activeWorkspaceId: e.target.value }),
+                });
+                if (res.ok) {
+                  setNotice("Workspace ativo atualizado.");
+                  await loadOverview();
+                }
+              }}
+              className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink"
+            >
+              {(data?.company.workspaces ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  WS: {w.name}
+                </option>
+              ))}
+            </select>
+          )}
           {(data?.company.members?.length ?? 0) > 0 && (
             <select
               aria-label="Colaborador ativo"

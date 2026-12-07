@@ -226,6 +226,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         plan: typeof body.plan === "string" ? body.plan.trim() : current.plan,
         monthlyCreditLimit: typeof body.monthlyCreditLimit === "number" && body.monthlyCreditLimit > 0 ? body.monthlyCreditLimit : current.monthlyCreditLimit,
         privacyPolicy: typeof body.privacyPolicy === "string" ? body.privacyPolicy.trim() : current.privacyPolicy,
+        activeWorkspaceId: typeof body.activeWorkspaceId === "string" ? body.activeWorkspaceId : current.activeWorkspaceId,
       });
       appendAudit({ actor: actorLabel(ctx), action: "COMPANY_UPDATED", resourceType: "COMPANY", severity: "INFO", detail: `Dados corporativos de "${updated.name}" atualizados.` });
       return json(res, 200, { company: updated });

@@ -68,6 +68,7 @@ export interface MudaCompany {
   privacyPolicy: string;
   teams: MudaTeam[];
   workspaces: MudaWorkspace[];
+  activeWorkspaceId?: string;
   members?: MudaMember[];
   updatedAt: string;
 }
@@ -846,8 +847,15 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
     `O MudaOS criará automaticamente o diretório no Google Drive (${root}/1 Projetos/<Cliente> - <Nome>/PLANO.md), atualizará o memory.md e persistirá no banco de dados e auditoria imutável.`,
   ];
 
+  const activeWs =
+    company.workspaces.find((w) => w.id === company.activeWorkspaceId) ?? company.workspaces[0];
+  const wsBlock = activeWs
+    ? `[Workspace Ativo: ${activeWs.name}]${activeWs.instructions ? `\nInstruções: ${activeWs.instructions}` : ""}`
+    : "";
+
   return [
     pmariaDirectives.join("\n"),
+    wsBlock,
     company.privacyPolicy ? `Política de Privacidade: ${company.privacyPolicy}` : "",
     ...skillLines,
     ...lines,
