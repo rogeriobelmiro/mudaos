@@ -56,9 +56,9 @@ interface MudaCompany {
   plan: string;
   monthlyCreditLimit: number;
   privacyPolicy: string;
-  teams: Array<{ id: string; name: string; description: string; lead: string }>;
+  teams: Array<{ id: string; name: string; description: string; lead: string; allowedBotIds?: string[] }>;
   workspaces: Array<{ id: string; name: string; teamId: string | null; description: string; instructions: string }>;
-  members?: Array<{ id: string; name: string; email: string; role: string; monthlyCreditCap: number }>;
+  members?: Array<{ id: string; name: string; email: string; role: string; teamId?: string | null; monthlyCreditCap: number }>;
 }
 
 interface PublicVaultSecret {
@@ -270,6 +270,7 @@ export function MudaOSPanel({
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState("MEMBER");
+  const [newMemberTeamId, setNewMemberTeamId] = useState("");
   const [syncingPg, setSyncingPg] = useState(false);
   const [activeMember, setActiveMember] = useState<string>(() => {
     try {
@@ -771,13 +772,37 @@ export function MudaOSPanel({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        addMember: { name: newMemberName.trim(), email: newMemberEmail.trim(), role: newMemberRole },
+        addMember: {
+          name: newMemberName.trim(),
+          email: newMemberEmail.trim(),
+          role: newMemberRole,
+          teamId: newMemberTeamId || null,
+        },
       }),
     });
     if (res.ok) {
       setNewMemberName("");
       setNewMemberEmail("");
+      setNewMemberTeamId("");
       setNotice("Colaborador adicionado com RBAC.");
+      await loadOverview();
+    }
+  }
+
+  async function handleToggleTeamBot(teamId: string, botId: string) {
+    const team = data?.company.teams.find((t) => t.id === teamId);
+    if (!team) return;
+    const current = team.allowedBotIds ?? [];
+    const next = current.includes(botId)
+      ? current.filter((id) => id !== botId)
+      : [...current, botId];
+    const res = await mudaFetch("/api/mudaos/company", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updateTeamBots: { teamId, allowedBotIds: next } }),
+    });
+    if (res.ok) {
+      setNotice(`Agentes permitidos do time "${team.name}" atualizados.`);
       await loadOverview();
     }
   }
@@ -1793,11 +1818,37 @@ export function MudaOSPanel({
                   <div className="space-y-4">
                     <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
                       <h3 className="text-xs font-semibold text-ink">Times ({data?.company.teams.length ?? 0})</h3>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {(data?.company.teams ?? []).map((t) => (
-                          <div key={t.id} className="rounded-lg bg-inset px-3 py-2 text-xs">
-                            <span className="font-medium text-ink">{t.name}</span>
-                            <span className="ml-2 text-ink-secondary">· {t.lead}</span>
+                          <div key={t.id} className="space-y-1.5 rounded-lg bg-inset px-3 py-2 text-xs">
+                            <div>
+                              <span className="font-medium text-ink">{t.name}</span>
+                              <span className="ml-2 text-ink-secondary">· {t.lead}</span>
+                            </div>
+                            {availableBots.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                <span className="text-[10px] text-ink-tertiary">
+                                  Agentes ({t.allowedBotIds?.length ? `${t.allowedBotIds.length} restritos` : "todos"}):
+                                </span>
+                                {availableBots.map((b) => {
+                                  const active = (t.allowedBotIds ?? []).includes(b.id);
+                                  return (
+                                    <button
+                                      key={b.id}
+                                      type="button"
+                                      onClick={() => void handleToggleTeamBot(t.id, b.id)}
+                                      className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                                        active
+                                          ? "bg-accent text-accent-ink font-medium"
+                                          : "bg-control text-ink-secondary hover:bg-ink/[0.06]"
+                                      }`}
+                                    >
+                                      {b.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1852,17 +1903,25 @@ export function MudaOSPanel({
                     <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
                       <h3 className="text-xs font-semibold text-ink">Colaboradores & RBAC ({data?.company.members?.length ?? 0})</h3>
                       <div className="space-y-1.5">
-                        {(data?.company.members ?? []).map((m) => (
-                          <div key={m.id} className="flex items-center justify-between rounded-lg bg-inset px-3 py-2 text-xs">
-                            <span>
-                              <strong className="text-ink">{m.name}</strong>
-                              <span className="ml-2 text-ink-secondary">{m.email}</span>
-                            </span>
-                            <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
-                              {m.role}
-                            </span>
-                          </div>
-                        ))}
+                        {(data?.company.members ?? []).map((m) => {
+                          const teamName = data?.company.teams.find((t) => t.id === m.teamId)?.name;
+                          return (
+                            <div key={m.id} className="flex items-center justify-between rounded-lg bg-inset px-3 py-2 text-xs">
+                              <span>
+                                <strong className="text-ink">{m.name}</strong>
+                                <span className="ml-2 text-ink-secondary">{m.email}</span>
+                                {teamName && (
+                                  <span className="ml-2 rounded bg-control px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                                    {teamName}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
+                                {m.role}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
                       <form onSubmit={handleAddMember} className="flex flex-wrap gap-2 pt-1">
                         <input
@@ -1877,6 +1936,18 @@ export function MudaOSPanel({
                           placeholder="E-mail"
                           className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary"
                         />
+                        <select
+                          value={newMemberTeamId}
+                          onChange={(e) => setNewMemberTeamId(e.target.value)}
+                          className="rounded-lg border border-hairline bg-inset px-2 py-1.5 text-xs text-ink"
+                        >
+                          <option value="">Sem time</option>
+                          {(data?.company.teams ?? []).map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
                         <select
                           value={newMemberRole}
                           onChange={(e) => setNewMemberRole(e.target.value)}

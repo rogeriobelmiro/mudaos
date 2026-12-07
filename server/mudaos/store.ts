@@ -25,6 +25,7 @@ export interface MudaTeam {
   name: string;
   description: string;
   lead: string;
+  allowedBotIds?: string[];
 }
 
 export interface MudaWorkspace {

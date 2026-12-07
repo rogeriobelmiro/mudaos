@@ -200,6 +200,24 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         return json(res, 200, { company: saved });
       }
 
+      if (body.updateTeamBots && typeof body.updateTeamBots === "object") {
+        const u = body.updateTeamBots as Record<string, unknown>;
+        const teamId = String(u.teamId ?? "").trim();
+        const team = current.teams.find((t) => t.id === teamId);
+        if (!team) return json(res, 404, { error: "Time não encontrado." });
+        team.allowedBotIds = Array.isArray(u.allowedBotIds) ? u.allowedBotIds.map(String) : [];
+        const saved = saveCompany(current);
+        appendAudit({
+          actor: actorLabel(ctx),
+          action: "TEAM_BOTS_UPDATED",
+          resourceType: "COMPANY",
+          resourceId: team.id,
+          severity: "SENSITIVE",
+          detail: `Agentes do time "${team.name}" atualizados (${team.allowedBotIds.length ? `${team.allowedBotIds.length} selecionados` : "todos liberados"}).`,
+        });
+        return json(res, 200, { company: saved });
+      }
+
       const updated = saveCompany({
         ...current,
         name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : current.name,
