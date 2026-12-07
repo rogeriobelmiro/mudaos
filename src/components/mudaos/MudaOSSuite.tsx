@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   Bot,
   Building2,
   ChevronLeft,
@@ -140,6 +141,7 @@ const MUDAOS_NAV_ITEMS: Array<{
 }> = [
   { id: "agents", label: "Agentes", icon: Bot },
   { id: "pmaria", label: "Brain PMARIA", icon: Database },
+  { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
 ];
@@ -924,6 +926,7 @@ export function MudaOSPanel({
             <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-panel px-5 py-2.5">
               {[
                 { id: "pmaria" as const, label: "Brain PMARIA", icon: Database },
+                { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
               ].map((item) => {
