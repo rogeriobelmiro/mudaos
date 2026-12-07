@@ -147,6 +147,17 @@ interface OverviewPayload {
   activeMemberEmail?: string;
 }
 
+function normalizePmariaFolder(folderPath: string): string {
+  const clean = (folderPath || "").trim().toLowerCase();
+  if (/^(0?1)[\s_-]/.test(clean) || clean.includes("projeto")) return "01_Projetos";
+  if (/^(0?2)[\s_-]/.test(clean) || clean.includes("memoria") || clean.includes("missao")) return "02_Memoria";
+  if (/^(0?3)[\s_-]/.test(clean) || clean.includes("area") || (clean.includes("arquivo") && clean.includes("dados"))) return "03_Areas";
+  if (/^(0?4)[\s_-]/.test(clean) || clean.includes("recurso") || clean.includes("rotina")) return "04_Recursos";
+  if (/^(0?5)[\s_-]/.test(clean) || clean.includes("inbox") || clean.includes("agent") || clean.includes("brain")) return "05_Inbox";
+  if (/^(0?6)[\s_-]/.test(clean) || clean.includes("arquivo")) return "06_Arquivo";
+  return folderPath;
+}
+
 type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "support" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
@@ -1138,7 +1149,7 @@ export function MudaOSPanel({
 
   const filteredEntries = (data?.pmaria.entries ?? []).filter((e) => {
     if (e.kind !== pmariaKind) return false;
-    if (selectedFolder !== "ALL" && e.folderPath !== selectedFolder) return false;
+    if (selectedFolder !== "ALL" && normalizePmariaFolder(e.folderPath) !== selectedFolder) return false;
     if (pmariaSearch.trim()) {
       const q = pmariaSearch.toLowerCase();
       return (
@@ -1395,7 +1406,7 @@ export function MudaOSPanel({
                     </button>
                     {(data?.pmariaFolders ?? []).map((f) => {
                       const count = (data?.pmaria.entries ?? []).filter(
-                        (e) => e.kind === pmariaKind && e.folderPath === f.path,
+                        (e) => e.kind === pmariaKind && normalizePmariaFolder(e.folderPath) === f.path,
                       ).length;
                       return (
                         <button
