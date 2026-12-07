@@ -162,6 +162,54 @@ export const BUSINESS_PACKS = [
     description: "Times de Fiscal, DP e Onboarding + Rotina de Fechamento Mensal.",
     teams: ["Fiscal & Tributário", "Departamento Pessoal"],
   },
+  {
+    id: "pack_advocacia",
+    name: "Escritório de Advocacia & Jurídico",
+    description: "Times de Triagem de Casos, Prazos e Contratos + Playbook de Revisão Contratual.",
+    teams: ["Triagem Jurídica", "Contratos & Prazos"],
+  },
+  {
+    id: "pack_imobiliaria",
+    name: "Imobiliária & Corretagem",
+    description: "Times de Captação, Qualificação de Leads e Visitas + Rotina de Follow-up 24h.",
+    teams: ["Atendimento & Visitas", "Locação & Contratos"],
+  },
+  {
+    id: "pack_saas",
+    name: "SaaS & Software House",
+    description: "Times de Suporte N1/N2, Onboarding e Churn Prevention + Playbook de SLA.",
+    teams: ["Suporte N1/N2", "Customer Success"],
+  },
+  {
+    id: "pack_edtech",
+    name: "Escola, Cursos & Infoprodutos",
+    description: "Times de Matrículas, Tutoria e Suporte ao Aluno + Rotina de Engajamento.",
+    teams: ["Matrículas & Comercial", "Suporte ao Aluno"],
+  },
+  {
+    id: "pack_food",
+    name: "Restaurante, Delivery & Food Service",
+    description: "Times de Pedidos, Pós-Venda e Reservas + Checklist de Qualidade e Avaliação.",
+    teams: ["Pedidos & Delivery", "Reservas & Eventos"],
+  },
+  {
+    id: "pack_estetica",
+    name: "Academia, Estética & Bem-Estar",
+    description: "Times de Agendamento, Planos e Retenção + Rotina de Reativação de Alunos.",
+    teams: ["Agendamento & Planos", "Retenção & Reativação"],
+  },
+  {
+    id: "pack_bpo",
+    name: "Consultoria & BPO Financeiro",
+    description: "Times de Contas a Pagar/Receber, Conciliação e DRE + Boletim Executivo.",
+    teams: ["Conciliação & Caixa", "Controladoria & DRE"],
+  },
+  {
+    id: "pack_logistica",
+    name: "Logística, Transportadora & Frota",
+    description: "Times de Rastreio, Ocorrências e Agendamento de Coletas + Alerta de Atrasos.",
+    teams: ["Rastreio & Ocorrências", "Coletas & Frota"],
+  },
 ];
 
 function labsFilePath(mudaosDir: string): string {
