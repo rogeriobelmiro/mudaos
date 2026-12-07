@@ -38,6 +38,7 @@ import {
   type AuthUser,
   type TenantSubscriptionView,
 } from "./MudaOSAuthAndSaas";
+import { MudaOSLabsPanel } from "./MudaOSLabsPanel";
 import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
@@ -144,7 +145,7 @@ interface OverviewPayload {
   activeMemberEmail?: string;
 }
 
-type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "saas";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
 const MUDAOS_NAV_ITEMS: Array<{
@@ -157,6 +158,7 @@ const MUDAOS_NAV_ITEMS: Array<{
   { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
+  { id: "labs", label: "Inovação & AI Ops", icon: Sparkles },
 ];
 
 export function MudaOSSideMenu({
@@ -1243,6 +1245,7 @@ export function MudaOSPanel({
                 { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
+                { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
                 ...(authUser?.role === "SUPER_ADMIN"
                   ? [{ id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
                   : []),
@@ -2566,6 +2569,8 @@ export function MudaOSPanel({
                 </div>
                 </div>
               )}
+
+              {tab === "labs" && <MudaOSLabsPanel />}
 
               {tab === "saas" && authUser?.role === "SUPER_ADMIN" && <MudaOSSaasSettingsPanel />}
 

@@ -5,6 +5,15 @@ import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
 import { getPostgresStatus, syncSaasToPostgres, syncTenantToPostgres } from "./pg-tenant.ts";
 import {
+  BUSINESS_PACKS,
+  evaluateShadowResponse,
+  loadLabsState,
+  maskPiiText,
+  runDecisionSimulation,
+  runWarRoomSession,
+  saveLabsState,
+} from "./labs-store.ts";
+import {
   authenticateUser,
   createMathCaptcha,
   ensureTenantSubscription,
@@ -598,6 +607,195 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         detail: `Evento Hotmart: ${event || "desconhecido"}.`,
       });
       return json(res, 200, { ok: true, received: event });
+    }
+
+    // --- 10 Labs / AI Ops Features ---
+    if (method === "GET" && path === "/api/mudaos/labs/overview") {
+      const labs = loadLabsState(mudaosDir);
+      const pmariaCount = getPmaria().entries.length;
+      const watchersCount = listWatchers().length;
+      const pendingApprovals = labs.approvals.filter((a) => a.status === "pending").length;
+      const healthScore = Math.max(
+        35,
+        Math.min(100, 72 + (pmariaCount > 0 ? 12 : 0) + (watchersCount > 0 ? 8 : 0) - pendingApprovals * 5),
+      );
+      return json(res, 200, {
+        labs,
+        packs: BUSINESS_PACKS,
+        health: {
+          score: healthScore,
+          pendingApprovals,
+          pmariaCount,
+          watchersCount,
+          bottlenecks: [
+            ...(pendingApprovals > 0 ? [`${pendingApprovals} ação(ões) crítica(s) aguardando aprovação em duas chaves.`] : []),
+            ...(pmariaCount < 3 ? ["Poucos documentos no Brain PMARIA para grounding estrito."] : []),
+          ],
+        },
+      });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/war-room") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const topic = String(body.topic ?? "").trim();
+      const agents = Array.isArray(body.agents) ? body.agents.map(String) : [];
+      if (!topic) return json(res, 400, { error: "Informe o tema da Sala de Guerra." });
+      const session = runWarRoomSession(mudaosDir, topic, agents);
+      upsertPmariaEntry({
+        kind: "COMPANY",
+        folderPath: "01_Projetos",
+        title: `Ata War Room: ${topic}`,
+        content: `${session.conclusion}\n\n${session.messages.map((m) => `- ${m.agent} (${m.stance}): ${m.argument}`).join("\n")}`,
+        tags: ["war-room", "ata"],
+      });
+      return json(res, 201, { ok: true, session });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/simulate") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const hypothesis = String(body.hypothesis ?? "").trim();
+      const workspaceId = String(body.workspaceId ?? "ws_default");
+      if (!hypothesis) return json(res, 400, { error: "Informe a hipótese de decisão." });
+      const simulation = runDecisionSimulation(mudaosDir, hypothesis, workspaceId);
+      return json(res, 201, { ok: true, simulation });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/labs/finops") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const workspaceId = String(body.workspaceId ?? "ws_default");
+      const labs = loadLabsState(mudaosDir);
+      const current = labs.finops[workspaceId] ?? {
+        workspaceId,
+        monthlyCapBrl: 1500,
+        spentBrl: 0,
+        alertAtPercent: 80,
+        autoFallbackModel: "gemini-2.5-flash",
+      };
+      if (typeof body.monthlyCapBrl === "number") current.monthlyCapBrl = body.monthlyCapBrl;
+      if (typeof body.alertAtPercent === "number") current.alertAtPercent = body.alertAtPercent;
+      if (typeof body.autoFallbackModel === "string") current.autoFallbackModel = body.autoFallbackModel;
+      labs.finops[workspaceId] = current;
+      saveLabsState(mudaosDir, labs);
+      return json(res, 200, { ok: true, rule: current });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/approvals") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const action = String(body.action ?? "").trim();
+      if (!action) return json(res, 400, { error: "Descreva a ação." });
+      const labs = loadLabsState(mudaosDir);
+      const item = {
+        id: `apr_${randomUUID().slice(0, 8)}`,
+        action,
+        requestedBy: String(body.requestedBy ?? "Agente"),
+        risk: (body.risk === "SENSITIVE" ? "SENSITIVE" : "CRITICAL") as "SENSITIVE" | "CRITICAL",
+        status: "pending" as const,
+        createdAt: new Date().toISOString(),
+      };
+      labs.approvals.unshift(item);
+      saveLabsState(mudaosDir, labs);
+      return json(res, 201, { ok: true, approval: item });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/labs/approvals/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/labs/approvals/".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const status = body.status === "approved" ? "approved" : "rejected";
+      const labs = loadLabsState(mudaosDir);
+      const item = labs.approvals.find((a) => a.id === id);
+      if (!item) return json(res, 404, { error: "Aprovação não encontrada." });
+      item.status = status;
+      item.resolvedAt = new Date().toISOString();
+      item.resolvedBy = getAuthUser()?.email ?? "admin";
+      saveLabsState(mudaosDir, labs);
+      appendAudit({
+        actor: item.resolvedBy,
+        action: `TWO_KEY_${status.toUpperCase()}`,
+        resourceType: "COMPANY",
+        severity: "SENSITIVE",
+        detail: `Aprovação em duas chaves (${status}): ${item.action}`,
+      });
+      return json(res, 200, { ok: true, approval: item });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/packs/install") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const packId = String(body.packId ?? "");
+      const pack = BUSINESS_PACKS.find((p) => p.id === packId);
+      if (!pack) return json(res, 404, { error: "Cápsula não encontrada." });
+      const labs = loadLabsState(mudaosDir);
+      if (!labs.installedPacks.includes(pack.id)) {
+        labs.installedPacks.push(pack.id);
+        saveLabsState(mudaosDir, labs);
+      }
+      const company = getCompany();
+      for (const teamName of pack.teams) {
+        if (!company.teams.some((t) => t.name === teamName)) {
+          company.teams.push({
+            id: `team_${randomUUID().slice(0, 8)}`,
+            name: teamName,
+            lead: "Líder Operacional",
+            description: pack.description,
+            allowedBotIds: [],
+          });
+        }
+      }
+      saveCompany(company);
+      upsertPmariaEntry({
+        kind: "COMPANY",
+        folderPath: "04_Recursos_e_Rotinas",
+        title: `Cápsula Instalada: ${pack.name}`,
+        content: pack.description,
+        tags: ["pack", pack.id],
+      });
+      return json(res, 200, { ok: true, pack });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/grounding-check") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const claim = String(body.claim ?? "").trim();
+      const hits = searchPmaria(claim).slice(0, 3);
+      return json(res, 200, {
+        grounded: hits.length > 0,
+        citations: hits.map((h) => ({ id: h.id, title: h.title, folder: h.folderPath })),
+      });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/shadow") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const evaluation = evaluateShadowResponse(
+        mudaosDir,
+        String(body.agentName ?? "Agente Sombra"),
+        String(body.prompt ?? ""),
+        String(body.shadowResponse ?? ""),
+        String(body.referenceResponse ?? ""),
+      );
+      return json(res, 201, { ok: true, evaluation });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/labs/lgpd/mask") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      return json(res, 200, { masked: maskPiiText(String(body.text ?? "")) });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/labs/lgpd") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const labs = loadLabsState(mudaosDir);
+      if (typeof body.autoMaskPii === "boolean") labs.lgpd.autoMaskPii = body.autoMaskPii;
+      saveLabsState(mudaosDir, labs);
+      return json(res, 200, { ok: true, lgpd: labs.lgpd });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/labs/direct-ceo") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const labs = loadLabsState(mudaosDir);
+      if (typeof body.enabled === "boolean") labs.directCeo.enabled = body.enabled;
+      if (body.channel === "whatsapp" || body.channel === "telegram") labs.directCeo.channel = body.channel;
+      if (typeof body.destination === "string") labs.directCeo.destination = body.destination.trim();
+      if (typeof body.dailyTime === "string") labs.directCeo.dailyTime = body.dailyTime;
+      if (body.sendTest === true) labs.directCeo.lastSentAt = new Date().toISOString();
+      saveLabsState(mudaosDir, labs);
+      return json(res, 200, { ok: true, directCeo: labs.directCeo });
     }
 
     if (method === "GET" && path === "/api/mudaos/pmaria/search") {
