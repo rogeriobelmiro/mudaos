@@ -69,6 +69,12 @@ import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud
 import { engineReady } from "@/components/EngineLibrary";
 import { CommandPalette } from "@/components/CommandPalette";
 import { MudaOSSideMenu, MudaOSPanel, type MudaOSNavId } from "@/components/mudaos/MudaOSSuite";
+import {
+  MudaOSAuthScreen,
+  getStoredAuthToken,
+  setStoredAuthToken,
+  type AuthUser,
+} from "@/components/mudaos/MudaOSAuthAndSaas";
 import { t } from "@/lib/i18n";
 import { botCycleStep, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
@@ -103,6 +109,31 @@ import { api } from "@/state/api";
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
   const [mudaosNav, setMudaosNav] = useState<MudaOSNavId>("agents");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    const token = getStoredAuthToken();
+    if (!token) {
+      setAuthChecked(true);
+      return;
+    }
+    serverFetch("/api/mudaos/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const d = await res.json();
+          setAuthUser(d.user ?? null);
+        } else {
+          setStoredAuthToken("");
+        }
+      })
+      .catch(() => {
+        // ignore
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
   useTeamChats(state.config);
   const needsYou = needsYouVersion(state.bots, state.groups, state.notifications);
   useTeamPeopleLoader(state.config, needsYou);
@@ -400,6 +431,18 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       }).catch(() => {});
     });
   }, [dispatch]);
+
+  if (authChecked && !authUser) {
+    return (
+      <main className="flex h-screen w-screen items-center justify-center overflow-y-auto bg-app text-ink">
+        <MudaOSAuthScreen
+          onAuthenticated={(user) => {
+            setAuthUser(user);
+          }}
+        />
+      </main>
+    );
+  }
 
   const framed = windowFramed(capabilities);
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
