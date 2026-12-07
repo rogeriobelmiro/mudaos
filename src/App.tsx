@@ -111,6 +111,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const [mudaosNav, setMudaosNav] = useState<MudaOSNavId>("agents");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [allowedBotIds, setAllowedBotIds] = useState<string[] | null>(null);
 
   useEffect(() => {
     const token = getStoredAuthToken();
@@ -482,7 +483,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {!calendarFocus && <MudaOSSideMenu activeNav={mudaosNav} onSelectNav={setMudaosNav} />}
+      {!calendarFocus && (
+        <MudaOSSideMenu
+          activeNav={mudaosNav}
+          onSelectNav={setMudaosNav}
+          isSuperAdmin={authUser?.role === "SUPER_ADMIN"}
+        />
+      )}
       {!calendarFocus && <PlacesRail />}
       <NewLocalFromMenu />
       {/* A framed window shows the app, its sidebar and the chat or page, in a rounded card under the top bar and beside
@@ -495,6 +502,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <MudaOSTopBar
           activeNav={mudaosNav}
           onSelectNav={setMudaosNav}
+          isSuperAdmin={authUser?.role === "SUPER_ADMIN"}
+          onAllowedBotsChange={setAllowedBotIds}
           onLogout={() => {
             setStoredAuthToken("");
             setAuthUser(null);
@@ -507,6 +516,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}
         onClose={closeDrawer}
+        allowedBotIds={allowedBotIds}
       />}
       {mudaosNav !== "agents" ? (
         <MudaOSPanel activeNav={mudaosNav} onSelectNav={setMudaosNav} />

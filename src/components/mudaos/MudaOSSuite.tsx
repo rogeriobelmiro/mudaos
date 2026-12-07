@@ -162,11 +162,16 @@ const MUDAOS_NAV_ITEMS: Array<{
 export function MudaOSSideMenu({
   activeNav,
   onSelectNav,
+  isSuperAdmin = false,
 }: {
   activeNav: MudaOSNavId;
   onSelectNav: (nav: MudaOSNavId) => void;
+  isSuperAdmin?: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const navItems = isSuperAdmin
+    ? [...MUDAOS_NAV_ITEMS, { id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
+    : MUDAOS_NAV_ITEMS;
 
   return (
     <aside
@@ -193,7 +198,7 @@ export function MudaOSSideMenu({
       </div>
 
       <nav className="flex flex-1 flex-col gap-1">
-        {MUDAOS_NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeNav === item.id;
           return (
@@ -224,15 +229,53 @@ export function MudaOSTopBar({
   activeNav,
   onSelectNav,
   onLogout,
+  isSuperAdmin = false,
+  onAllowedBotsChange,
 }: {
   activeNav: MudaOSNavId;
   onSelectNav: (nav: MudaOSNavId) => void;
   onLogout: () => void;
+  isSuperAdmin?: boolean;
+  onAllowedBotsChange?: (botIds: string[] | null) => void;
 }) {
   const [companyName, setCompanyName] = useState("MudaOS");
-  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string }>>([]);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState("ws_default");
+  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string; teamIds?: string[]; teamId?: string | null }>>([]);
+  const [teams, setTeams] = useState<Array<{ id: string; allowedBotIds?: string[] }>>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(isSuperAdmin ? "ws_super_all" : "ws_default");
   const [loading, setLoading] = useState(false);
+
+  const computeAllowedBots = useCallback(
+    (
+      wsId: string,
+      wsList: Array<{ id: string; teamIds?: string[]; teamId?: string | null }>,
+      teamList: Array<{ id: string; allowedBotIds?: string[] }>,
+    ) => {
+      if (!onAllowedBotsChange) return;
+      if (wsId === "ws_super_all") {
+        onAllowedBotsChange(null);
+        return;
+      }
+      const ws = wsList.find((w) => w.id === wsId);
+      if (!ws) {
+        onAllowedBotsChange(null);
+        return;
+      }
+      const linkedTeamIds = ws.teamIds?.length ? ws.teamIds : ws.teamId ? [ws.teamId] : [];
+      if (linkedTeamIds.length === 0) {
+        onAllowedBotsChange([]);
+        return;
+      }
+      const allowed = new Set<string>();
+      for (const tid of linkedTeamIds) {
+        const team = teamList.find((t) => t.id === tid);
+        for (const bid of team?.allowedBotIds ?? []) {
+          allowed.add(bid);
+        }
+      }
+      onAllowedBotsChange(Array.from(allowed));
+    },
+    [onAllowedBotsChange],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -241,15 +284,22 @@ export function MudaOSTopBar({
       if (res.ok) {
         const d = (await res.json()) as OverviewPayload;
         if (d.company?.name) setCompanyName(d.company.name);
-        if (d.company?.workspaces) setWorkspaces(d.company.workspaces);
-        if (d.company?.activeWorkspaceId) setActiveWorkspaceId(d.company.activeWorkspaceId);
+        const wsList = d.company?.workspaces ?? [];
+        const teamList = d.company?.teams ?? [];
+        setWorkspaces(wsList);
+        setTeams(teamList);
+        const nextWsId = isSuperAdmin && activeWorkspaceId === "ws_super_all"
+          ? "ws_super_all"
+          : d.company?.activeWorkspaceId || "ws_default";
+        setActiveWorkspaceId(nextWsId);
+        computeAllowedBots(nextWsId, wsList, teamList);
       }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeWorkspaceId, computeAllowedBots, isSuperAdmin]);
 
   useEffect(() => {
     void load();
@@ -257,17 +307,22 @@ export function MudaOSTopBar({
 
   const handleWorkspaceChange = async (workspaceId: string) => {
     setActiveWorkspaceId(workspaceId);
+    computeAllowedBots(workspaceId, workspaces, teams);
+    if (workspaceId === "ws_super_all") return;
     try {
       await serverFetch("/api/mudaos/company", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activeWorkspaceId: workspaceId }),
       });
-      await load();
     } catch {
       // ignore
     }
   };
+
+  const dropdownWorkspaces = isSuperAdmin
+    ? [{ id: "ws_super_all", name: "Geral · Todos os Agentes (Super-Admin)" }, ...workspaces]
+    : workspaces;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3">
@@ -285,13 +340,13 @@ export function MudaOSTopBar({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {workspaces.length > 0 && (
+        {dropdownWorkspaces.length > 0 && (
           <select
             value={activeWorkspaceId}
             onChange={(e) => void handleWorkspaceChange(e.target.value)}
             className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink"
           >
-            {workspaces.map((ws) => (
+            {dropdownWorkspaces.map((ws) => (
               <option key={ws.id} value={ws.id}>
                 WS: {ws.name}
               </option>
@@ -1087,7 +1142,7 @@ export function MudaOSPanel({
 
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3.5">
+      <div className="hidden">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-raised text-accent-text">
             <Layers className="h-5 w-5" />
