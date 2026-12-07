@@ -1103,49 +1103,127 @@ export function seedMoreLibraryItems(): { added: number; total: number } {
       kind: "SKILL",
       title: "Qualificação de Leads B2B (SPIN/BANT)",
       description: "Roteiro para qualificar leads comerciais antes de agendar reunião de fechamento.",
-      content:
-        "Analise o lead considerando:\n1. Situação atual e dor principal\n2. Orçamento e autoridade de decisão\n3. Urgência (prazo)\n4. Próximo passo recomendado em até 24h.",
+      content: "Analise o lead considerando:\n1. Situação atual e dor principal\n2. Orçamento e autoridade de decisão\n3. Urgência (prazo)\n4. Próximo passo recomendado em até 24h.",
       tags: ["comercial", "vendas", "b2b"],
     },
     {
       kind: "PLAYBOOK",
       title: "Proposta Comercial Express",
       description: "Estrutura padrão de proposta com escopo, entregáveis, investimento e cronograma.",
-      content:
-        "Monte a proposta com:\n- Diagnóstico resumido\n- Escopo e entregáveis por fase\n- Cronograma de implantação\n- Investimento e condições\n- Próximos passos para assinatura.",
+      content: "Monte a proposta com:\n- Diagnóstico resumido\n- Escopo e entregáveis por fase\n- Cronograma de implantação\n- Investimento e condições\n- Próximos passos para assinatura.",
       tags: ["comercial", "proposta", "contratos"],
     },
     {
       kind: "SKILL",
       title: "Revisão de Contrato & Riscos",
       description: "Checklist rápido para identificar cláusulas críticas, multas e prazos em contratos.",
-      content:
-        "Revise o documento e destaque:\n1. Objeto e SLA\n2. Multas rescisórias e renovação automática\n3. Confidencialidade e LGPD\n4. Pontos que exigem ajuste jurídico.",
+      content: "Revise o documento e destaque:\n1. Objeto e SLA\n2. Multas rescisórias e renovação automática\n3. Confidencialidade e LGPD\n4. Pontos que exigem ajuste jurídico.",
       tags: ["juridico", "contratos", "risco"],
     },
     {
       kind: "ROUTINE_TEMPLATE",
       title: "Rotina de Fechamento Semanal",
       description: "Template de rotina de sexta-feira para consolidar entregas, métricas e pendências.",
-      content:
-        "Toda sexta às 17h:\n1. Consolidar entregas da semana por time\n2. Listar bloqueios no 05_Inbox\n3. Preparar pauta de segunda-feira com 3 prioridades.",
+      content: "Toda sexta às 17h:\n1. Consolidar entregas da semana por time\n2. Listar bloqueios no 05_Inbox\n3. Preparar pauta de segunda-feira com 3 prioridades.",
       tags: ["rotina", "semanal", "gestao"],
     },
     {
       kind: "PLAYBOOK",
       title: "Onboarding de Novo Cliente",
       description: "Passo a passo padrão para ativar um novo cliente sem atrito nos primeiros 7 dias.",
-      content:
-        "Checklist de Onboarding:\n1. Criar pasta em 01_Projetos/<Cliente>\n2. Confirmar acessos e responsáveis\n3. Agendar kickoff\n4. Enviar resumo de boas-vindas.",
+      content: "Checklist de Onboarding:\n1. Criar pasta em 01_Projetos/<Cliente>\n2. Confirmar acessos e responsáveis\n3. Agendar kickoff\n4. Enviar resumo de boas-vindas.",
       tags: ["operacoes", "onboarding", "clientes"],
     },
     {
       kind: "ROUTINE_TEMPLATE",
       title: "Auditoria de Caixa & Inadimplência",
       description: "Template recorrente para monitorar vencimentos, cobranças e fluxo de caixa.",
-      content:
-        "1. Verificar títulos vencidos há mais de 3 dias\n2. Preparar mensagem cordial de lembrete (pedir aprovação antes de enviar)\n3. Atualizar projeção semanal.",
+      content: "1. Verificar títulos vencidos há mais de 3 dias\n2. Preparar mensagem cordial de lembrete (pedir aprovação antes de enviar)\n3. Atualizar projeção semanal.",
       tags: ["financeiro", "cobranca", "rotina"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Mini-CRM de WhatsApp para Equipes",
+      description: "Sugestão de app publicável para organizar atendimentos, tags e follow-ups de clientes.",
+      content: "Crie e publique um app web com:\n- Kanban de leads (Novo, Em Negociação, Proposta, Fechado)\n- Histórico rápido de mensagens e lembrete de retorno\n- Exportação CSV para o Brain PMARIA.",
+      tags: ["app-sugerido", "whatsapp", "crm"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Portal do Cliente & Aprovações",
+      description: "Sugestão de app publicável para clientes aprovarem entregas, artes e propostas com 1 clique.",
+      content: "Crie e publique um portal simples onde o cliente:\n- Visualiza entregáveis da semana\n- Clica em Aprovar ou Pedir Ajuste com comentário\n- Dispara notificação automática para o time.",
+      tags: ["app-sugerido", "portal", "aprovacao"],
+    },
+    {
+      kind: "SKILL",
+      title: "Radar de Tendências & Concorrentes",
+      description: "Pesquisa semanal de novidades de mercado, preços e lançamentos dos concorrentes.",
+      content: "1. Mapear 3 concorrentes diretos\n2. Listar mudanças de preço, oferta ou posicionamento\n3. Sugerir 2 ações práticas para nossa empresa esta semana.",
+      tags: ["mercado", "estrategia", "tendencias"],
+    },
+    {
+      kind: "SKILL",
+      title: "Resumo Executivo de Reuniões & Atas",
+      description: "Transforma transcrições ou notas soltas em ata objetiva com responsáveis e prazos.",
+      content: "Extraia da reunião:\n- Decisões tomadas\n- Tarefas com responsável e data limite\n- Riscos ou pendências para a próxima reunião.",
+      tags: ["produtividade", "reunioes", "ata"],
+    },
+    {
+      kind: "ROUTINE_TEMPLATE",
+      title: "Monitoramento de Reputação & Avaliações",
+      description: "Rotina diária para acompanhar menções, Google Meu Negócio e respostas a clientes.",
+      content: "1. Checar novas avaliações e comentários\n2. Classificar sentimento (positivo, neutro, crítico)\n3. Redigir rascunho de resposta cordial para aprovação.",
+      tags: ["marketing", "reputacao", "rotina"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Calculadora de Orçamento & ROI",
+      description: "Sugestão de app publicável para prospects simularem economia e retorno antes da reunião.",
+      content: "Crie e publique uma calculadora interativa com:\n- Entradas de equipe, horas gastas e custo médio\n- Gráfico de economia estimada em 12 meses\n- Botão para enviar o resultado por e-mail/WhatsApp.",
+      tags: ["app-sugerido", "vendas", "roi"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Painel de Estoque & Alertas",
+      description: "Sugestão de app publicável para PMEs controlarem estoque mínimo, validade e reposição.",
+      content: "Crie e publique um app com:\n- Lista de produtos com estoque atual vs. mínimo\n- Alerta visual para itens críticos\n- Geração automática de pedido de compra.",
+      tags: ["app-sugerido", "operacoes", "estoque"],
+    },
+    {
+      kind: "SKILL",
+      title: "Conteúdo & Roteiros para Redes Sociais",
+      description: "Gera pautas de Reels, carrosséis e posts alinhados à dor real do cliente.",
+      content: "Para o tema informado, crie:\n- 3 ganchos fortes (primeiros 3 segundos)\n- Roteiro curto em tópicos\n- CTA direto para WhatsApp ou link da bio.",
+      tags: ["marketing", "conteudo", "social"],
+    },
+    {
+      kind: "ROUTINE_TEMPLATE",
+      title: "Triagem Automática de Caixa de Entrada",
+      description: "Rotina matinal para classificar e-mails e mensagens urgentes vs. informativos.",
+      content: "1. Separar mensagens em: Urgente, Responder Hoje, Delegar, Arquivo\n2. Sugerir respostas curtas para os itens urgentes\n3. Registrar pendências no 05_Inbox.",
+      tags: ["produtividade", "inbox", "rotina"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Agendador de Serviços & Lembretes",
+      description: "Sugestão de app publicável para clínicas, consultórios e prestadores de serviço.",
+      content: "Crie e publique um app de agendamento com:\n- Grade de horários disponíveis\n- Confirmação automática e lembrete 24h antes\n- Painel diário da recepção.",
+      tags: ["app-sugerido", "agenda", "servicos"],
+    },
+    {
+      kind: "SKILL",
+      title: "Diagnóstico de Atendimento & Suporte N1",
+      description: "Roteiro para responder dúvidas frequentes com empatia e escalar apenas o necessário.",
+      content: "1. Identificar o problema real do cliente\n2. Consultar base de conhecimento no PMARIA\n3. Entregar passo a passo claro ou escalar com resumo técnico.",
+      tags: ["suporte", "atendimento", "n1"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "App Sugerido: Dashboard de Instagram & Ads",
+      description: "Sugestão de app publicável para acompanhar alcance, leads e custo por resultado.",
+      content: "Crie e publique um dashboard executivo com:\n- KPIs da semana (alcance, cliques, leads, CPL)\n- Top 3 criativos com melhor desempenho\n- Recomendações de otimização.",
+      tags: ["app-sugerido", "marketing", "analytics"],
     },
   ];
 
@@ -1155,6 +1233,7 @@ export function seedMoreLibraryItems(): { added: number; total: number } {
   let added = 0;
 
   for (const preset of presets) {
+    if (added >= 6) break;
     if (existingTitles.has(preset.title.toLowerCase())) continue;
     all.push({
       id: randomUUID(),
@@ -1162,7 +1241,68 @@ export function seedMoreLibraryItems(): { added: number; total: number } {
       usageCount: 0,
       updatedAt: now,
     });
+    existingTitles.add(preset.title.toLowerCase());
     added++;
+  }
+
+  // If the curated pool is exhausted, generate fresh contextual items so every click creates 6 new items
+  if (added < 6) {
+    const batch = Math.floor(all.length / 6) + 1;
+    const dynamicPool: Array<Omit<LibraryItem, "id" | "usageCount" | "updatedAt">> = [
+      {
+        kind: "PLAYBOOK",
+        title: `App Sugerido #${batch}: Painel de Metas & Comissões`,
+        description: "App publicável para acompanhar metas individuais, ranking e comissões em tempo real.",
+        content: "Publique um app web conectado ao time comercial com metas mensais, barra de progresso e cálculo automático de comissão.",
+        tags: ["app-sugerido", "vendas", "metas"],
+      },
+      {
+        kind: "SKILL",
+        title: `Automação de Follow-up Inteligente #${batch}`,
+        description: "Sequência personalizada de retomada de clientes inativos sem parecer robô.",
+        content: "Analise a última conversa do cliente, identifique o gancho de valor e redija 2 opções curtas de retomada.",
+        tags: ["comercial", "followup", "retencao"],
+      },
+      {
+        kind: "ROUTINE_TEMPLATE",
+        title: `Checklist de Saúde Financeira & Margem #${batch}`,
+        description: "Rotina periódica para revisar custos fixos, assinaturas e margem por projeto.",
+        content: "1. Listar assinaturas e custos recorrentes\n2. Apontar ferramentas subutilizadas\n3. Calcular margem líquida dos projetos ativos.",
+        tags: ["financeiro", "custos", "rotina"],
+      },
+      {
+        kind: "PLAYBOOK",
+        title: `App Sugerido #${batch}: Central de Chamados & SLA`,
+        description: "App publicável para clientes abrirem tickets e acompanharem o prazo de resolução.",
+        content: "Publique um portal de chamados com prioridade, status em tempo real e alerta automático quando o SLA estiver perto do limite.",
+        tags: ["app-sugerido", "suporte", "sla"],
+      },
+      {
+        kind: "SKILL",
+        title: `Pesquisa de Satisfação NPS & Feedback #${batch}`,
+        description: "Roteiro para coletar NPS pós-entrega e transformar elogios em depoimentos.",
+        content: "1. Enviar pergunta única de 0 a 10\n2. Para notas 9-10, pedir autorização de depoimento\n3. Para notas <=6, abrir alerta imediato.",
+        tags: ["clientes", "nps", "qualidade"],
+      },
+      {
+        kind: "ROUTINE_TEMPLATE",
+        title: `Curadoria Semanal de IA & Ferramentas #${batch}`,
+        description: "Rotina para testar novas ferramentas e transformar ganhos de produtividade em skills.",
+        content: "1. Mapear 1 gargalo operacional da semana\n2. Propor automação ou app interno\n3. Documentar o novo processo na Biblioteca.",
+        tags: ["inovacao", "ia", "rotina"],
+      },
+    ];
+    for (const item of dynamicPool) {
+      if (added >= 6) break;
+      if (existingTitles.has(item.title.toLowerCase())) continue;
+      all.push({
+        id: randomUUID(),
+        ...item,
+        usageCount: 0,
+        updatedAt: now,
+      });
+      added++;
+    }
   }
 
   if (added > 0) {
