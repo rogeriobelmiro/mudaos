@@ -862,8 +862,10 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         saveLabsState(mudaosDir, labs);
       }
       const company = getCompany();
-      const base = getBaseUrl(ctx);
-      const headers = authHeader(ctx);
+      const base = `http://127.0.0.1:${ctx.req.socket.localPort || 3000}`;
+      const headers: Record<string, string> = ctx.req.headers.authorization
+        ? { Authorization: String(ctx.req.headers.authorization) }
+        : {};
       let existingBots: Array<{ id: string; name: string }> = [];
       try {
         const botsRes = await fetch(`${base}/api/bots?messages=0`, { headers, signal: AbortSignal.timeout(4000) });
@@ -915,8 +917,11 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
             // ignore
           }
         }
-        if (bot && !team.allowedBotIds.includes(bot.id)) {
-          team.allowedBotIds.push(bot.id);
+        if (bot) {
+          team.allowedBotIds = team.allowedBotIds ?? [];
+          if (!team.allowedBotIds.includes(bot.id)) {
+            team.allowedBotIds.push(bot.id);
+          }
         }
       }
       saveCompany(company);
