@@ -28,6 +28,7 @@ import {
   savePmaria,
   scanLocalPmariaFolder,
   searchPmaria,
+  seedMoreLibraryItems,
   toggleWatcher,
   upsertLibraryItem,
   upsertPmariaEntry,
@@ -514,6 +515,18 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         appendAudit({ actor: actorLabel(ctx), action: "LIBRARY_ITEM_DELETED", resourceType: "LIBRARY", resourceId: id, severity: "SENSITIVE", detail: `Item de biblioteca ${id} removido.` });
       }
       return json(res, 200, { ok });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/library/seed") {
+      const result = seedMoreLibraryItems();
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "LIBRARY_SEEDED",
+        resourceType: "LIBRARY",
+        severity: "INFO",
+        detail: `Biblioteca populada com ${result.added} novos exemplos (total: ${result.total}).`,
+      });
+      return json(res, 200, { ok: true, ...result });
     }
 
     if (method === "POST" && path === "/api/mudaos/library/apply") {

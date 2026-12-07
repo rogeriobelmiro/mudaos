@@ -1097,6 +1097,80 @@ export function deleteLibraryItem(id: string): boolean {
   return true;
 }
 
+export function seedMoreLibraryItems(): { added: number; total: number } {
+  const presets: Array<Omit<LibraryItem, "id" | "usageCount" | "updatedAt">> = [
+    {
+      kind: "SKILL",
+      title: "Qualificação de Leads B2B (SPIN/BANT)",
+      description: "Roteiro para qualificar leads comerciais antes de agendar reunião de fechamento.",
+      content:
+        "Analise o lead considerando:\n1. Situação atual e dor principal\n2. Orçamento e autoridade de decisão\n3. Urgência (prazo)\n4. Próximo passo recomendado em até 24h.",
+      tags: ["comercial", "vendas", "b2b"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "Proposta Comercial Express",
+      description: "Estrutura padrão de proposta com escopo, entregáveis, investimento e cronograma.",
+      content:
+        "Monte a proposta com:\n- Diagnóstico resumido\n- Escopo e entregáveis por fase\n- Cronograma de implantação\n- Investimento e condições\n- Próximos passos para assinatura.",
+      tags: ["comercial", "proposta", "contratos"],
+    },
+    {
+      kind: "SKILL",
+      title: "Revisão de Contrato & Riscos",
+      description: "Checklist rápido para identificar cláusulas críticas, multas e prazos em contratos.",
+      content:
+        "Revise o documento e destaque:\n1. Objeto e SLA\n2. Multas rescisórias e renovação automática\n3. Confidencialidade e LGPD\n4. Pontos que exigem ajuste jurídico.",
+      tags: ["juridico", "contratos", "risco"],
+    },
+    {
+      kind: "ROUTINE_TEMPLATE",
+      title: "Rotina de Fechamento Semanal",
+      description: "Template de rotina de sexta-feira para consolidar entregas, métricas e pendências.",
+      content:
+        "Toda sexta às 17h:\n1. Consolidar entregas da semana por time\n2. Listar bloqueios no 05_Inbox\n3. Preparar pauta de segunda-feira com 3 prioridades.",
+      tags: ["rotina", "semanal", "gestao"],
+    },
+    {
+      kind: "PLAYBOOK",
+      title: "Onboarding de Novo Cliente",
+      description: "Passo a passo padrão para ativar um novo cliente sem atrito nos primeiros 7 dias.",
+      content:
+        "Checklist de Onboarding:\n1. Criar pasta em 01_Projetos/<Cliente>\n2. Confirmar acessos e responsáveis\n3. Agendar kickoff\n4. Enviar resumo de boas-vindas.",
+      tags: ["operacoes", "onboarding", "clientes"],
+    },
+    {
+      kind: "ROUTINE_TEMPLATE",
+      title: "Auditoria de Caixa & Inadimplência",
+      description: "Template recorrente para monitorar vencimentos, cobranças e fluxo de caixa.",
+      content:
+        "1. Verificar títulos vencidos há mais de 3 dias\n2. Preparar mensagem cordial de lembrete (pedir aprovação antes de enviar)\n3. Atualizar projeção semanal.",
+      tags: ["financeiro", "cobranca", "rotina"],
+    },
+  ];
+
+  const all = listLibraryItems();
+  const existingTitles = new Set(all.map((i) => i.title.toLowerCase()));
+  const now = new Date().toISOString();
+  let added = 0;
+
+  for (const preset of presets) {
+    if (existingTitles.has(preset.title.toLowerCase())) continue;
+    all.push({
+      id: randomUUID(),
+      ...preset,
+      usageCount: 0,
+      updatedAt: now,
+    });
+    added++;
+  }
+
+  if (added > 0) {
+    writeJson(join(mudaosDir(), "library.json"), all);
+  }
+  return { added, total: all.length };
+}
+
 function defaultWatchers(): WatcherItem[] {
   const now = new Date().toISOString();
   return [

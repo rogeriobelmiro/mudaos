@@ -23,6 +23,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -679,6 +680,23 @@ export function MudaOSPanel({
     await loadOverview();
   }
 
+  async function handleSeedLibrary() {
+    setError(null);
+    setNotice(null);
+    const res = await mudaFetch("/api/mudaos/library/seed", { method: "POST" });
+    const json = (await res.json()) as { added?: number; total?: number; error?: string };
+    if (!res.ok) {
+      setError(json.error || "Erro ao gerar exemplos.");
+      return;
+    }
+    setNotice(
+      json.added
+        ? `${json.added} novos exemplos adicionados à Biblioteca!`
+        : "Todos os exemplos já estão na Biblioteca.",
+    );
+    await loadOverview();
+  }
+
   async function handleCreateWatcher(e: React.FormEvent) {
     e.preventDefault();
     if (!watchName.trim() || !watchObjective.trim()) return;
@@ -1317,9 +1335,19 @@ export function MudaOSPanel({
               {tab === "library" && (
                 <div className="grid gap-4 lg:grid-cols-3">
                   <div className="space-y-2.5 lg:col-span-2">
-                    <h3 className="text-xs font-semibold text-ink">
-                      Biblioteca Compartilhada ({data?.libraryItems?.length ?? 0} itens)
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-ink">
+                        Biblioteca Compartilhada ({data?.libraryItems?.length ?? 0} itens)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => void handleSeedLibrary()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-accent-text" />
+                        Gerar Exemplos
+                      </button>
+                    </div>
                     {(data?.libraryItems ?? []).length === 0 ? (
                       <p className="rounded-xl border border-hairline bg-card p-6 text-center text-xs text-ink-secondary">
                         Nenhum item na biblioteca ainda.
