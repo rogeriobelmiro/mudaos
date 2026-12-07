@@ -1379,7 +1379,7 @@ export function MudaOSPanel({
                           const res = await serverFetch("/api/mudaos/pmaria/init-brain", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ targetDir: scanPath.trim() }),
+                            body: JSON.stringify({ targetDir: scanPath.trim(), kind: pmariaKind }),
                           });
                           if (res.ok) {
                             setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
@@ -2692,7 +2692,41 @@ export function MudaOSPanel({
                 </div>
               )}
 
-              {tab === "saas" && authUser?.role === "SUPER_ADMIN" && <MudaOSSaasSettingsPanel />}
+              {tab === "saas" && authUser?.role === "SUPER_ADMIN" && (
+                <div className="space-y-5">
+                  <MudaOSSaasSettingsPanel />
+                  <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
+                    <h3 className="text-sm font-semibold text-ink">Template ZIP do Br[AI]n (PMARIA)</h3>
+                    <p className="text-xs text-ink-secondary">
+                      Suba o arquivo <code>.zip</code> padrão do Br[AI]n. Ao clicar em &ldquo;Inicializar Br[AI]n Padrão&rdquo; no PMARIA, o sistema descompactará este ZIP na pasta do Google Drive e sincronizará automaticamente.
+                    </p>
+                    <input
+                      type="file"
+                      accept=".zip"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = async () => {
+                          const base64 = typeof reader.result === "string" ? reader.result : "";
+                          const res = await serverFetch("/api/mudaos/saas/brain-zip", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ fileName: file.name, base64 }),
+                          });
+                          if (res.ok) {
+                            setNotice(`Template "${file.name}" salvo com sucesso!`);
+                          } else {
+                            setError("Erro ao enviar o arquivo ZIP do Br[AI]n.");
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                      className="block w-full text-xs text-ink-secondary file:mr-3 file:rounded-lg file:border file:border-hairline file:bg-inset file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink"
+                    />
+                  </div>
+                </div>
+              )}
 
               {tab === "audit" && (
                 <div className="space-y-3">

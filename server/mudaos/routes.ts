@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -717,10 +717,32 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       return json(res, 200, { ok: true, rule: current });
     }
 
+    if (method === "GET" && path === "/api/mudaos/saas/brain-zip") {
+      const zipFile = join(mudaosDir, "brain-template.zip");
+      if (!existsSync(zipFile)) return json(res, 200, { exists: false });
+      const st = statSync(zipFile);
+      return json(res, 200, { exists: true, sizeBytes: st.size, updatedAt: st.mtime.toISOString() });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/saas/brain-zip") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const base64 = String(body.base64 ?? "").trim();
+      if (!base64) return json(res, 400, { error: "Arquivo ZIP vazio." });
+      const cleanB64 = base64.includes(",") ? base64.split(",")[1]! : base64;
+      const buf = Buffer.from(cleanB64, "base64");
+      mkdirSync(mudaosDir, { recursive: true });
+      const zipFile = join(mudaosDir, "brain-template.zip");
+      writeFileSync(zipFile, buf);
+      return json(res, 200, { ok: true, sizeBytes: buf.length });
+    }
+
     if (method === "POST" && path === "/api/mudaos/pmaria/init-brain") {
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const targetDir = String(body.targetDir ?? "").trim();
-      const zipPath = body.zipPath ? String(body.zipPath).trim() : "";
+      const kind = body.kind === "PERSONAL" ? "PERSONAL" : "COMPANY";
+      const explicitZip = body.zipPath ? String(body.zipPath).trim() : "";
+      const defaultZip = join(mudaosDir, "brain-template.zip");
+      const zipPath = explicitZip || (existsSync(defaultZip) ? defaultZip : "");
       if (!targetDir) {
         return json(res, 400, { error: "Informe o caminho da pasta local do Google Drive." });
       }
@@ -750,7 +772,8 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
           writeFileSync(join(targetDir, "2 Memória", "memory.md"), "# Memória Operacional\n\nRegistro contínuo de decisões e projetos.\n", "utf-8");
         }
       }
-      return json(res, 200, { ok: true, targetDir });
+      const summary = scanLocalPmariaFolder(targetDir, kind);
+      return json(res, 200, { ok: true, targetDir, usedZip: Boolean(zipPath), summary });
     }
 
     // --- Suporte Técnico (Chamados para Super-Admin) ---
