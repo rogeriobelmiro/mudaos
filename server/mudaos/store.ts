@@ -74,6 +74,7 @@ export interface MudaCompany {
 export interface PmariaEntry {
   id: string;
   kind: "COMPANY" | "PERSONAL";
+  ownerEmail?: string;
   folderPath: string;
   title: string;
   content: string;
@@ -86,6 +87,7 @@ export interface PmariaEntry {
 export interface PmariaState {
   companyRootPath: string;
   personalRootPath: string;
+  personalPaths?: Record<string, string>;
   driveUrl: string;
   lastScannedAt: string | null;
   entries: PmariaEntry[];
@@ -334,6 +336,7 @@ export function savePmaria(state: PmariaState): PmariaState {
 export function upsertPmariaEntry(input: {
   id?: string;
   kind: "COMPANY" | "PERSONAL";
+  ownerEmail?: string;
   folderPath: string;
   title: string;
   content: string;
@@ -350,6 +353,9 @@ export function upsertPmariaEntry(input: {
   const entry: PmariaEntry = {
     id: prev?.id ?? randomUUID(),
     kind: input.kind,
+    ...(input.kind === "PERSONAL" && (input.ownerEmail || prev?.ownerEmail)
+      ? { ownerEmail: (input.ownerEmail ?? prev?.ownerEmail)!.toLowerCase() }
+      : {}),
     folderPath: input.folderPath || prev?.folderPath || "01_Projetos",
     title: input.title.trim(),
     content: input.content,

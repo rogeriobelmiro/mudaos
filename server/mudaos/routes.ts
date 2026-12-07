@@ -82,10 +82,26 @@ async function dispatchToMudaBot(ctx: RouteContext, botId: string, text: string)
 }
 
 function actorLabel(ctx: RouteContext): string {
+  const memberHeader = ctx.req.headers["x-mudaos-member"];
+  if (typeof memberHeader === "string" && memberHeader.trim()) {
+    return memberHeader.trim().toLowerCase();
+  }
   if (ctx.auth.kind === "session") {
     return ctx.auth.session.email || ctx.auth.session.label || "Usuário";
   }
   return "Admin Local (MudaBot)";
+}
+
+function activeMemberEmail(ctx: RouteContext): string {
+  const memberHeader = ctx.req.headers["x-mudaos-member"];
+  if (typeof memberHeader === "string" && memberHeader.trim()) {
+    return memberHeader.trim().toLowerCase();
+  }
+  if (ctx.auth.kind === "session" && ctx.auth.session.email) {
+    return ctx.auth.session.email.trim().toLowerCase();
+  }
+  const members = getCompany().members ?? [];
+  return members[0]?.email?.toLowerCase() || "admin@mudalabs.com";
 }
 
 export const mudaosRoutes: RouteHandler = async (ctx) => {
@@ -95,7 +111,15 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
   try {
     if (method === "GET" && path === "/api/mudaos/overview") {
       const company = getCompany();
-      const pmaria = getPmaria();
+      const memberEmail = activeMemberEmail(ctx);
+      const pmariaRaw = getPmaria();
+      const pmaria = {
+        ...pmariaRaw,
+        personalRootPath: pmariaRaw.personalPaths?.[memberEmail] ?? pmariaRaw.personalRootPath,
+        entries: pmariaRaw.entries.filter(
+          (e) => e.kind === "COMPANY" || !e.ownerEmail || e.ownerEmail.toLowerCase() === memberEmail,
+        ),
+      };
       const vaultSecrets = listVaultSecrets();
       const auditLogs = listAuditLogs(100);
       const libraryItems = listLibraryItems();
@@ -114,6 +138,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         scheduler,
         tenants,
         postgres,
+        activeMemberEmail: memberEmail,
       });
     }
 
@@ -255,6 +280,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const entry = upsertPmariaEntry({
         id: typeof body.id === "string" ? body.id : undefined,
         kind,
+        ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
         folderPath,
         title,
         content,

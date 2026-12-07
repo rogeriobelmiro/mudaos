@@ -128,6 +128,7 @@ interface OverviewPayload {
   scheduler?: { running: boolean; lastTickAt: string | null; intervalSeconds: number };
   tenants?: { activeTenantId: string; tenants: Array<{ id: string; name: string; slug: string; plan: string }> };
   postgres?: { configured: boolean; connected: boolean; lastSyncedAt: string | null; error?: string };
+  activeMemberEmail?: string;
 }
 
 type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit";
@@ -270,6 +271,22 @@ export function MudaOSPanel({
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState("MEMBER");
   const [syncingPg, setSyncingPg] = useState(false);
+  const [activeMember, setActiveMember] = useState<string>(() => {
+    try {
+      return localStorage.getItem("mudaos.activeMemberEmail") || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const mudaFetch = useCallback(
+    (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      if (activeMember) headers.set("X-MudaOS-Member", activeMember);
+      return serverFetch(url, { ...init, headers });
+    },
+    [activeMember],
+  );
 
   const [libKind, setLibKind] = useState<LibraryItem["kind"]>("SKILL");
   const [libTitle, setLibTitle] = useState("");
@@ -289,7 +306,7 @@ export function MudaOSPanel({
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await serverFetch("/api/mudaos/overview", { cache: "no-store" });
+      const res = await mudaFetch("/api/mudaos/overview", { cache: "no-store" });
       if (!res.ok) throw new Error("Falha ao carregar módulos do MudaOS.");
       const json = (await res.json()) as OverviewPayload;
       setData(json);
@@ -300,6 +317,9 @@ export function MudaOSPanel({
       setCompanyPrivacy(json.company.privacyPolicy);
       setScanPath(pmariaKind === "COMPANY" ? json.pmaria.companyRootPath : json.pmaria.personalRootPath);
       setDriveUrl(json.pmaria.driveUrl ?? "");
+      if (!activeMember && json.activeMemberEmail) {
+        setActiveMember(json.activeMemberEmail);
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar MudaOS.");
@@ -385,7 +405,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/pmaria/scan", {
+      const res = await mudaFetch("/api/mudaos/pmaria/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rootPath: scanPath.trim(), kind: pmariaKind }),
@@ -408,7 +428,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/pmaria/gdrive", {
+      const res = await mudaFetch("/api/mudaos/pmaria/gdrive", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ folderUrlOrId: driveUrl.trim(), kind: pmariaKind }),
@@ -425,7 +445,7 @@ export function MudaOSPanel({
   }
 
   async function handleDeletePmaria(id: string) {
-    await serverFetch(`/api/mudaos/pmaria/entries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await mudaFetch(`/api/mudaos/pmaria/entries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (editingEntryId === id) cancelEditEntry();
     await loadOverview();
   }
@@ -453,7 +473,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/pmaria/entries", {
+      const res = await mudaFetch("/api/mudaos/pmaria/entries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -484,7 +504,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/vault", {
+      const res = await mudaFetch("/api/mudaos/vault", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -514,7 +534,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/vault/reveal", {
+      const res = await mudaFetch("/api/mudaos/vault/reveal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: revealId, justification: revealJustification.trim() }),
@@ -534,7 +554,7 @@ export function MudaOSPanel({
   }
 
   async function handleDeleteSecret(id: string) {
-    await serverFetch(`/api/mudaos/vault?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await mudaFetch(`/api/mudaos/vault?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     setRevealedMap((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -547,7 +567,7 @@ export function MudaOSPanel({
     e.preventDefault();
     setError(null);
     setNotice(null);
-    const res = await serverFetch("/api/mudaos/company", {
+    const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -567,7 +587,7 @@ export function MudaOSPanel({
   async function handleAddTeam(e: React.FormEvent) {
     e.preventDefault();
     if (!newTeamName.trim()) return;
-    const res = await serverFetch("/api/mudaos/company", {
+    const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ addTeam: { name: newTeamName.trim(), lead: newTeamLead.trim() } }),
@@ -583,7 +603,7 @@ export function MudaOSPanel({
   async function handleAddWorkspace(e: React.FormEvent) {
     e.preventDefault();
     if (!newWsName.trim()) return;
-    const res = await serverFetch("/api/mudaos/company", {
+    const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ addWorkspace: { name: newWsName.trim(), description: newWsDesc.trim() } }),
@@ -603,7 +623,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/library", {
+      const res = await mudaFetch("/api/mudaos/library", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -634,7 +654,7 @@ export function MudaOSPanel({
     setNotice(null);
     try {
       const bot = availableBots[0];
-      const res = await serverFetch("/api/mudaos/library/apply", {
+      const res = await mudaFetch("/api/mudaos/library/apply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, target, botId: bot?.id ?? "" }),
@@ -653,7 +673,7 @@ export function MudaOSPanel({
   }
 
   async function handleDeleteLibrary(id: string) {
-    await serverFetch(`/api/mudaos/library?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await mudaFetch(`/api/mudaos/library?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     await loadOverview();
   }
 
@@ -665,7 +685,7 @@ export function MudaOSPanel({
     setNotice(null);
     try {
       const chosenBot = availableBots.find((b) => b.id === watchBotId) ?? availableBots[0];
-      const res = await serverFetch("/api/mudaos/watchers", {
+      const res = await mudaFetch("/api/mudaos/watchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -692,7 +712,7 @@ export function MudaOSPanel({
   }
 
   async function handleToggleWatcher(id: string, isActive: boolean) {
-    await serverFetch("/api/mudaos/watchers", {
+    await mudaFetch("/api/mudaos/watchers", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, isActive }),
@@ -705,7 +725,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/watchers/run", {
+      const res = await mudaFetch("/api/mudaos/watchers/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
@@ -722,14 +742,14 @@ export function MudaOSPanel({
   }
 
   async function handleDeleteWatcher(id: string) {
-    await serverFetch(`/api/mudaos/watchers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await mudaFetch(`/api/mudaos/watchers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     await loadOverview();
   }
 
   async function handleTenantAction(payload: { id?: string; name?: string }) {
     setError(null);
     setNotice(null);
-    const res = await serverFetch("/api/mudaos/tenants", {
+    const res = await mudaFetch("/api/mudaos/tenants", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -747,7 +767,7 @@ export function MudaOSPanel({
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
     if (!newMemberName.trim() || !newMemberEmail.trim()) return;
-    const res = await serverFetch("/api/mudaos/company", {
+    const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -767,7 +787,7 @@ export function MudaOSPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await serverFetch("/api/mudaos/postgres/sync", { method: "POST" });
+      const res = await mudaFetch("/api/mudaos/postgres/sync", { method: "POST" });
       const json = (await res.json()) as { synced?: boolean; error?: string };
       if (!res.ok || !json.synced) throw new Error(json.error || "Falha ao sincronizar PostgreSQL.");
       setNotice("Tenant e RBAC sincronizados no PostgreSQL.");
@@ -816,6 +836,28 @@ export function MudaOSPanel({
         </div>
 
         <div className="flex items-center gap-2">
+          {(data?.company.members?.length ?? 0) > 0 && (
+            <select
+              aria-label="Colaborador ativo"
+              value={activeMember || data?.activeMemberEmail || ""}
+              onChange={(e) => {
+                const next = e.target.value;
+                setActiveMember(next);
+                try {
+                  localStorage.setItem("mudaos.activeMemberEmail", next);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink"
+            >
+              {(data?.company.members ?? []).map((m) => (
+                <option key={m.id} value={m.email}>
+                  {m.name} ({m.role})
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             onClick={() => void loadOverview()}
