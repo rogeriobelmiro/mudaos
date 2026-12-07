@@ -12,6 +12,7 @@ import {
   runDecisionSimulation,
   runWarRoomSession,
   saveLabsState,
+  sendWhatsAppMessage,
 } from "./labs-store.ts";
 import {
   authenticateUser,
@@ -791,24 +792,43 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const labs = loadLabsState(mudaosDir);
       if (typeof body.enabled === "boolean") labs.directCeo.enabled = body.enabled;
       if (body.channel === "whatsapp" || body.channel === "telegram") labs.directCeo.channel = body.channel;
+      if (body.provider === "none" || body.provider === "evolution" || body.provider === "cloud_api") {
+        labs.directCeo.provider = body.provider;
+      }
       if (typeof body.destination === "string") labs.directCeo.destination = body.destination.trim();
       if (typeof body.dailyTime === "string") labs.directCeo.dailyTime = body.dailyTime;
+      if (typeof body.evolutionUrl === "string") labs.directCeo.evolutionUrl = body.evolutionUrl.trim();
+      if (typeof body.evolutionInstance === "string") labs.directCeo.evolutionInstance = body.evolutionInstance.trim();
+      if (typeof body.evolutionApiKey === "string" && body.evolutionApiKey.trim()) {
+        labs.directCeo.evolutionApiKey = body.evolutionApiKey.trim();
+      }
+      if (typeof body.cloudPhoneNumberId === "string") labs.directCeo.cloudPhoneNumberId = body.cloudPhoneNumberId.trim();
+      if (typeof body.cloudAccessToken === "string" && body.cloudAccessToken.trim()) {
+        labs.directCeo.cloudAccessToken = body.cloudAccessToken.trim();
+      }
       let preview: string | undefined;
+      let delivery: { sent: boolean; error?: string } | undefined;
       if (body.sendTest === true) {
         labs.directCeo.lastSentAt = new Date().toISOString();
         const pending = labs.approvals.filter((a) => a.status === "pending").length;
         preview = `[MudaOS Direct-to-CEO • ${labs.directCeo.dailyTime}]\nDestino: ${labs.directCeo.destination || "não informado"}\n• Aprovações pendentes (2 chaves): ${pending}\n• Documentos no Brain PMARIA: ${getPmaria().entries.length}\n• Vigias 24/7 ativos: ${listWatchers().length}\nResponda APROVAR para liberar pendências.`;
+        delivery = await sendWhatsAppMessage(labs.directCeo, preview);
       }
       saveLabsState(mudaosDir, labs);
       return json(res, 200, {
         ok: true,
-        directCeo: labs.directCeo,
+        directCeo: {
+          ...labs.directCeo,
+          evolutionApiKey: labs.directCeo.evolutionApiKey ? "••••••" : "",
+          cloudAccessToken: labs.directCeo.cloudAccessToken ? "••••••" : "",
+        },
         ...(preview
           ? {
-              delivered: false,
+              delivered: delivery?.sent ?? false,
               preview,
-              reason:
-                "Nenhum gateway WhatsApp (Evolution API / Cloud API) conectado ainda; resumo gerado em modo preview.",
+              reason: delivery?.sent
+                ? "Mensagem enviada com sucesso para o WhatsApp!"
+                : delivery?.error ?? "Resumo gerado em modo preview.",
             }
           : {}),
       });

@@ -31,6 +31,12 @@ export function MudaOSLabsPanel() {
   const [shadowRef, setShadowRef] = useState("");
   const [ceoDest, setCeoDest] = useState("");
   const [ceoTime, setCeoTime] = useState("08:30");
+  const [ceoProvider, setCeoProvider] = useState<"none" | "evolution" | "cloud_api">("none");
+  const [evolutionUrl, setEvolutionUrl] = useState("");
+  const [evolutionInstance, setEvolutionInstance] = useState("");
+  const [evolutionApiKey, setEvolutionApiKey] = useState("");
+  const [cloudPhoneNumberId, setCloudPhoneNumberId] = useState("");
+  const [cloudAccessToken, setCloudAccessToken] = useState("");
   const [ceoPreview, setCeoPreview] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -42,6 +48,10 @@ export function MudaOSLabsPanel() {
         setData(d);
         setCeoDest(d.labs?.directCeo?.destination ?? "");
         setCeoTime(d.labs?.directCeo?.dailyTime ?? "08:30");
+        setCeoProvider(d.labs?.directCeo?.provider ?? "none");
+        setEvolutionUrl(d.labs?.directCeo?.evolutionUrl ?? "");
+        setEvolutionInstance(d.labs?.directCeo?.evolutionInstance ?? "");
+        setCloudPhoneNumberId(d.labs?.directCeo?.cloudPhoneNumberId ?? "");
       }
     } finally {
       setLoading(false);
@@ -410,10 +420,19 @@ export function MudaOSLabsPanel() {
           <h3 className="text-sm font-semibold text-ink">10. Direct-to-CEO (Resumo Executivo &amp; Aprovação via WhatsApp)</h3>
         </div>
         <div className="flex flex-wrap gap-2">
+          <select
+            value={ceoProvider}
+            onChange={(e) => setCeoProvider(e.target.value as "none" | "evolution" | "cloud_api")}
+            className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+          >
+            <option value="none">Gateway: Preview Local</option>
+            <option value="evolution">Evolution API</option>
+            <option value="cloud_api">WhatsApp Cloud API (Meta)</option>
+          </select>
           <input
             value={ceoDest}
             onChange={(e) => setCeoDest(e.target.value)}
-            placeholder="WhatsApp do CEO (ex: +5511999999999)"
+            placeholder="WhatsApp do CEO (ex: 5511999999999)"
             className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
           />
           <input
@@ -427,7 +446,18 @@ export function MudaOSLabsPanel() {
               const res = await serverFetch("/api/mudaos/labs/direct-ceo", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ enabled: true, destination: ceoDest, dailyTime: ceoTime, sendTest: true }),
+                body: JSON.stringify({
+                  enabled: true,
+                  provider: ceoProvider,
+                  destination: ceoDest,
+                  dailyTime: ceoTime,
+                  evolutionUrl,
+                  evolutionInstance,
+                  ...(evolutionApiKey.trim() ? { evolutionApiKey: evolutionApiKey.trim() } : {}),
+                  cloudPhoneNumberId,
+                  ...(cloudAccessToken.trim() ? { cloudAccessToken: cloudAccessToken.trim() } : {}),
+                  sendTest: true,
+                }),
               });
               const d = await res.json();
               setCeoPreview(d.preview ?? null);
@@ -439,6 +469,46 @@ export function MudaOSLabsPanel() {
             Salvar &amp; Enviar Teste
           </button>
         </div>
+        {ceoProvider === "evolution" && (
+          <div className="grid gap-2 md:grid-cols-3">
+            <input
+              value={evolutionUrl}
+              onChange={(e) => setEvolutionUrl(e.target.value)}
+              placeholder="URL da Evolution API (ex: https://evo.seudominio.com)"
+              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            />
+            <input
+              value={evolutionInstance}
+              onChange={(e) => setEvolutionInstance(e.target.value)}
+              placeholder="Nome da Instância"
+              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            />
+            <input
+              type="password"
+              value={evolutionApiKey}
+              onChange={(e) => setEvolutionApiKey(e.target.value)}
+              placeholder="API Key (deixe vazio para manter)"
+              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            />
+          </div>
+        )}
+        {ceoProvider === "cloud_api" && (
+          <div className="grid gap-2 md:grid-cols-2">
+            <input
+              value={cloudPhoneNumberId}
+              onChange={(e) => setCloudPhoneNumberId(e.target.value)}
+              placeholder="Phone Number ID (Meta)"
+              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            />
+            <input
+              type="password"
+              value={cloudAccessToken}
+              onChange={(e) => setCloudAccessToken(e.target.value)}
+              placeholder="Access Token permanente (deixe vazio para manter)"
+              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            />
+          </div>
+        )}
         {ceoPreview && (
           <pre className="whitespace-pre-wrap rounded-lg border border-hairline bg-inset p-3 text-xs text-ink-secondary">
             {ceoPreview}

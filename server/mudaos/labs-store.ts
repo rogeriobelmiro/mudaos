@@ -70,8 +70,14 @@ export interface LgpdConfig {
 export interface DirectCeoConfig {
   enabled: boolean;
   channel: "whatsapp" | "telegram";
+  provider: "none" | "evolution" | "cloud_api";
   destination: string;
   dailyTime: string;
+  evolutionUrl?: string;
+  evolutionInstance?: string;
+  evolutionApiKey?: string;
+  cloudPhoneNumberId?: string;
+  cloudAccessToken?: string;
   lastSentAt: string | null;
 }
 
@@ -124,6 +130,7 @@ const DEFAULT_LABS_STATE: LabsState = {
   directCeo: {
     enabled: false,
     channel: "whatsapp",
+    provider: "none",
     destination: "",
     dailyTime: "08:30",
     lastSentAt: null,
@@ -276,4 +283,64 @@ export function evaluateShadowResponse(
   state.shadowEvaluations = state.shadowEvaluations.slice(0, 20);
   saveLabsState(mudaosDir, state);
   return item;
+}
+
+export async function sendWhatsAppMessage(
+  config: DirectCeoConfig,
+  text: string,
+): Promise<{ sent: boolean; error?: string }> {
+  const number = config.destination.replace(/\D/g, "");
+  if (!number) return { sent: false, error: "Número de destino não informado." };
+
+  if (config.provider === "evolution") {
+    const base = (config.evolutionUrl ?? "").replace(/\/+$/, "");
+    const instance = (config.evolutionInstance ?? "").trim();
+    const apiKey = (config.evolutionApiKey ?? "").trim();
+    if (!base || !instance || !apiKey) {
+      return { sent: false, error: "Preencha URL, Instância e API Key da Evolution API." };
+    }
+    try {
+      const res = await fetch(`${base}/message/sendText/${encodeURIComponent(instance)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: apiKey },
+        body: JSON.stringify({ number, text }),
+      });
+      if (!res.ok) return { sent: false, error: `Evolution API HTTP ${res.status}` };
+      return { sent: true };
+    } catch (err) {
+      return { sent: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  if (config.provider === "cloud_api") {
+    const phoneId = (config.cloudPhoneNumberId ?? "").trim();
+    const token = (config.cloudAccessToken ?? "").trim();
+    if (!phoneId || !token) {
+      return { sent: false, error: "Preencha Phone Number ID e Access Token da WhatsApp Cloud API." };
+    }
+    try {
+      const res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: number,
+          type: "text",
+          text: { body: text },
+        }),
+      });
+      if (!res.ok) return { sent: false, error: `WhatsApp Cloud API HTTP ${res.status}` };
+      return { sent: true };
+    } catch (err) {
+      return { sent: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  return {
+    sent: false,
+    error: "Nenhum gateway WhatsApp (Evolution API / Cloud API) selecionado; resumo gerado em modo preview.",
+  };
 }
