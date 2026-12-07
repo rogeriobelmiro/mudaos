@@ -1372,6 +1372,28 @@ export function MudaOSPanel({
                         {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
                         Escanear Pasta Local / Drive
                       </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!pmariaRootInput.trim()) return;
+                          const res = await serverFetch("/api/mudaos/pmaria/init-brain", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ targetDir: pmariaRootInput.trim() }),
+                          });
+                          if (res.ok) {
+                            setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
+                            await load();
+                          } else {
+                            const err = await res.json().catch(() => ({}));
+                            setError(err.error || "Erro ao inicializar Br[AI]n.");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Inicializar Br[AI]n Padrão
+                      </button>
                     </form>
 
                     <form onSubmit={handleSyncDrive} className="flex w-full flex-wrap items-center gap-2 border-t border-hairline pt-2.5">

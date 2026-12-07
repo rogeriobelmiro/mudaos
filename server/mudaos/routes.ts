@@ -1,5 +1,10 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
@@ -712,6 +717,42 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       return json(res, 200, { ok: true, rule: current });
     }
 
+    if (method === "POST" && path === "/api/mudaos/pmaria/init-brain") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const targetDir = String(body.targetDir ?? "").trim();
+      const zipPath = body.zipPath ? String(body.zipPath).trim() : "";
+      if (!targetDir) {
+        return json(res, 400, { error: "Informe o caminho da pasta local do Google Drive." });
+      }
+      mkdirSync(targetDir, { recursive: true });
+      if (zipPath) {
+        if (!existsSync(zipPath)) {
+          return json(res, 404, { error: `Arquivo ZIP não encontrado: ${zipPath}` });
+        }
+        await execFileAsync("unzip", ["-o", zipPath, "-d", targetDir]);
+      } else {
+        const folders = ["1 Projetos", "2 Memória", "3 Áreas", "4 Recursos", "5 Inbox", "6 Arquivo"];
+        for (const f of folders) {
+          mkdirSync(join(targetDir, f), { recursive: true });
+        }
+        const routerContent =
+          "# Br[AI]n — Roteador PMARIA\n\nEstrutura padrão PMARIA: 1 Projetos, 2 Memória, 3 Áreas, 4 Recursos, 5 Inbox, 6 Arquivo.\n";
+        if (!existsSync(join(targetDir, "CLAUDE.md"))) {
+          writeFileSync(join(targetDir, "CLAUDE.md"), routerContent, "utf-8");
+        }
+        if (!existsSync(join(targetDir, "AGENTS.md"))) {
+          writeFileSync(join(targetDir, "AGENTS.md"), routerContent, "utf-8");
+        }
+        if (!existsSync(join(targetDir, "2 Memória", "me.md"))) {
+          writeFileSync(join(targetDir, "2 Memória", "me.md"), "# Identidade & Contexto\n\nDescreva aqui o contexto da empresa.\n", "utf-8");
+        }
+        if (!existsSync(join(targetDir, "2 Memória", "memory.md"))) {
+          writeFileSync(join(targetDir, "2 Memória", "memory.md"), "# Memória Operacional\n\nRegistro contínuo de decisões e projetos.\n", "utf-8");
+        }
+      }
+      return json(res, 200, { ok: true, targetDir });
+    }
+
     // --- Suporte Técnico (Chamados para Super-Admin) ---
     if (method === "GET" && path === "/api/mudaos/support/tickets") {
       const tickets = listSupportTickets(mudaosDir);
@@ -821,26 +862,72 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         saveLabsState(mudaosDir, labs);
       }
       const company = getCompany();
+      const base = getBaseUrl(ctx);
+      const headers = authHeader(ctx);
+      let existingBots: Array<{ id: string; name: string }> = [];
+      try {
+        const botsRes = await fetch(`${base}/api/bots?messages=0`, { headers, signal: AbortSignal.timeout(4000) });
+        if (botsRes.ok) {
+          const botsData = (await botsRes.json()) as { bots?: Array<{ id: string; name: string }> };
+          existingBots = botsData.bots ?? [];
+        }
+      } catch {
+        // ignore
+      }
+
+      const createdBots: string[] = [];
       for (const teamName of pack.teams) {
-        if (!company.teams.some((t) => t.name === teamName)) {
-          company.teams.push({
+        let team = company.teams.find((t) => t.name === teamName);
+        if (!team) {
+          team = {
             id: `team_${randomUUID().slice(0, 8)}`,
             name: teamName,
             lead: "Líder Operacional",
             description: pack.description,
             allowedBotIds: [],
-          });
+          };
+          company.teams.push(team);
+        }
+
+        const botName = `Agente ${teamName}`;
+        let bot = existingBots.find((b) => b.name.toLowerCase() === botName.toLowerCase());
+        if (!bot) {
+          try {
+            const createRes = await fetch(`${base}/api/bots`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...headers },
+              body: JSON.stringify({
+                name: botName,
+                systemPrompt: `Você é o agente especialista do time "${teamName}" na cápsula "${pack.name}". ${pack.description}`,
+              }),
+              signal: AbortSignal.timeout(4000),
+            });
+            if (createRes.ok) {
+              const created = (await createRes.json()) as { bot?: { id: string; name: string }; id?: string };
+              const newId = created.bot?.id ?? created.id;
+              if (newId) {
+                bot = { id: newId, name: botName };
+                existingBots.push(bot);
+                createdBots.push(botName);
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (bot && !team.allowedBotIds.includes(bot.id)) {
+          team.allowedBotIds.push(bot.id);
         }
       }
       saveCompany(company);
       upsertPmariaEntry({
         kind: "COMPANY",
-        folderPath: "04_Recursos_e_Rotinas",
+        folderPath: "04_Recursos",
         title: `Cápsula Instalada: ${pack.name}`,
-        content: pack.description,
+        content: `${pack.description}\n\nTimes: ${pack.teams.join(", ")}\nAgentes criados: ${createdBots.length > 0 ? createdBots.join(", ") : "já existentes mantidos"}`,
         tags: ["pack", pack.id],
       });
-      return json(res, 200, { ok: true, pack });
+      return json(res, 200, { ok: true, pack, createdBots });
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/grounding-check") {
