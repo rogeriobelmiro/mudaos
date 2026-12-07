@@ -38,6 +38,9 @@ export function MudaOSLabsPanel() {
   const [cloudPhoneNumberId, setCloudPhoneNumberId] = useState("");
   const [cloudAccessToken, setCloudAccessToken] = useState("");
   const [ceoPreview, setCeoPreview] = useState<string | null>(null);
+  const [finopsCap, setFinopsCap] = useState(1500);
+  const [finopsAlert, setFinopsAlert] = useState(80);
+  const [finopsFallback, setFinopsFallback] = useState("gemini-2.5-flash");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,6 +55,12 @@ export function MudaOSLabsPanel() {
         setEvolutionUrl(d.labs?.directCeo?.evolutionUrl ?? "");
         setEvolutionInstance(d.labs?.directCeo?.evolutionInstance ?? "");
         setCloudPhoneNumberId(d.labs?.directCeo?.cloudPhoneNumberId ?? "");
+        const f = d.labs?.finops?.ws_default;
+        if (f) {
+          setFinopsCap(f.monthlyCapBrl ?? 1500);
+          setFinopsAlert(f.alertAtPercent ?? 80);
+          setFinopsFallback(f.autoFallbackModel ?? "gemini-2.5-flash");
+        }
       }
     } finally {
       setLoading(false);
@@ -184,13 +193,13 @@ export function MudaOSLabsPanel() {
         </div>
 
         {/* 3. FinOps Automático */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2.5">
           <div className="flex items-center gap-2">
             <Coins className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">3. FinOps Automático por Workspace</h3>
           </div>
           <div className="text-xs text-ink-secondary">
-            Gasto atual: <strong className="text-ink">R$ {finopsRule.spentBrl}</strong> / Teto: R$ {finopsRule.monthlyCapBrl} • Fallback:{" "}
+            Gasto atual: <strong className="text-ink">R$ {finopsRule.spentBrl}</strong> / Teto: R$ {finopsRule.monthlyCapBrl} • Alerta: {finopsRule.alertAtPercent}% • Fallback:{" "}
             <code className="text-ink">{finopsRule.autoFallbackModel}</code>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-inset">
@@ -199,6 +208,57 @@ export function MudaOSLabsPanel() {
               style={{ width: `${Math.min(100, Math.round((finopsRule.spentBrl / (finopsRule.monthlyCapBrl || 1)) * 100))}%` }}
             />
           </div>
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <div>
+              <label className="mb-0.5 block text-[10px] text-ink-secondary">Teto Mensal (R$)</label>
+              <input
+                type="number"
+                value={finopsCap}
+                onChange={(e) => setFinopsCap(Number(e.target.value))}
+                className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[10px] text-ink-secondary">Alerta (%)</label>
+              <input
+                type="number"
+                min={10}
+                max={100}
+                value={finopsAlert}
+                onChange={(e) => setFinopsAlert(Number(e.target.value))}
+                className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+              />
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[10px] text-ink-secondary">Modelo Fallback</label>
+              <input
+                type="text"
+                value={finopsFallback}
+                onChange={(e) => setFinopsFallback(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await serverFetch("/api/mudaos/labs/finops", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  workspaceId: "ws_default",
+                  monthlyCapBrl: finopsCap,
+                  alertAtPercent: finopsAlert,
+                  autoFallbackModel: finopsFallback,
+                }),
+              });
+              setNotice("Regra de FinOps atualizada!");
+              await load();
+            }}
+            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+          >
+            Salvar FinOps
+          </button>
         </div>
 
         {/* 4. Aprovação em Duas Chaves */}
