@@ -68,7 +68,7 @@ import { EmptyChatShell } from "@/components/onboarding/EmptyChatShell";
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
 import { engineReady } from "@/components/EngineLibrary";
 import { CommandPalette } from "@/components/CommandPalette";
-import { MudaOSSideMenu, MudaOSPanel, type MudaOSNavId } from "@/components/mudaos/MudaOSSuite";
+import { MudaOSSideMenu, MudaOSPanel, MudaOSTopBar, type MudaOSNavId } from "@/components/mudaos/MudaOSSuite";
 import {
   MudaOSAuthScreen,
   getStoredAuthToken,
@@ -489,9 +489,19 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           the window's rail: its top corners and its bottom-left corner are round, and it runs to the window's right and
           bottom edges. */}
       <div data-window-card={framed ? "" : undefined}
-        data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
+        data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "flex min-w-0 flex-1 flex-col overflow-hidden"}>
       {framed && strips}
-      <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
+      {!calendarFocus && (
+        <MudaOSTopBar
+          activeNav={mudaosNav}
+          onSelectNav={setMudaosNav}
+          onLogout={() => {
+            setStoredAuthToken("");
+            setAuthUser(null);
+          }}
+        />
+      )}
+      <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "relative flex min-h-0 flex-1 overflow-x-clip"}>
       {!calendarFocus && mudaosNav === "agents" && <Sidebar
         collapseToIcons={collapseSidebar}
         besidePanel={sidebarBesidePanel}

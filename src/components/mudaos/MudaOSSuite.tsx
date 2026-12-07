@@ -220,6 +220,114 @@ export function MudaOSSideMenu({
   );
 }
 
+export function MudaOSTopBar({
+  activeNav,
+  onSelectNav,
+  onLogout,
+}: {
+  activeNav: MudaOSNavId;
+  onSelectNav: (nav: MudaOSNavId) => void;
+  onLogout: () => void;
+}) {
+  const [companyName, setCompanyName] = useState("MudaOS");
+  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string }>>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState("ws_default");
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await serverFetch("/api/mudaos/overview");
+      if (res.ok) {
+        const d = (await res.json()) as OverviewPayload;
+        if (d.company?.name) setCompanyName(d.company.name);
+        if (d.company?.workspaces) setWorkspaces(d.company.workspaces);
+        if (d.company?.activeWorkspaceId) setActiveWorkspaceId(d.company.activeWorkspaceId);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleWorkspaceChange = async (workspaceId: string) => {
+    setActiveWorkspaceId(workspaceId);
+    try {
+      await serverFetch("/api/mudaos/company", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activeWorkspaceId: workspaceId }),
+      });
+      await load();
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3">
+      <div className="flex items-center gap-3">
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-raised text-accent-text">
+          <Layers className="h-4 w-4" />
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-ink">
+            MudaOS · Camada Corporativa sobre MudaBot
+          </h2>
+          <p className="text-[11px] text-ink-secondary">
+            {companyName} · Brain PMARIA, Cofre AES-256-GCM, Empresa &amp; Auditoria Imutável
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {workspaces.length > 0 && (
+          <select
+            value={activeWorkspaceId}
+            onChange={(e) => void handleWorkspaceChange(e.target.value)}
+            className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink"
+          >
+            {workspaces.map((ws) => (
+              <option key={ws.id} value={ws.id}>
+                WS: {ws.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Atualizar
+        </button>
+        {activeNav !== "agents" && (
+          <button
+            type="button"
+            onClick={() => onSelectNav("agents")}
+            className="rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+          >
+            Voltar aos Agentes
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onLogout}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sair
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function MudaOSPanel({
   activeNav,
   onSelectNav,
