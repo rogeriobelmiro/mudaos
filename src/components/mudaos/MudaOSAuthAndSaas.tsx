@@ -35,6 +35,8 @@ export interface SaasOverview {
     hotmartCheckoutUrl: string;
     trialDays: number;
     plans: { Starter: number; Pro: number; Enterprise: number };
+    cloudServerUrl?: string;
+    localAgentUrl?: string;
   };
   subscriptions: TenantSubscriptionView[];
   users: AuthUser[];
@@ -288,6 +290,9 @@ export function MudaOSSaasSettingsPanel() {
   const [priceStarter, setPriceStarter] = useState(197);
   const [pricePro, setPricePro] = useState(497);
   const [priceEnterprise, setPriceEnterprise] = useState(1497);
+  const [cloudServerUrl, setCloudServerUrl] = useState("");
+  const [localAgentUrl, setLocalAgentUrl] = useState("http://localhost:8799");
+  const [serverTestMsg, setServerTestMsg] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -309,6 +314,8 @@ export function MudaOSSaasSettingsPanel() {
       setPriceStarter(data.config?.plans?.Starter ?? 197);
       setPricePro(data.config?.plans?.Pro ?? 497);
       setPriceEnterprise(data.config?.plans?.Enterprise ?? 1497);
+      setCloudServerUrl(data.config?.cloudServerUrl ?? "");
+      setLocalAgentUrl(data.config?.localAgentUrl ?? "http://localhost:8799");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar.");
     } finally {
@@ -338,6 +345,8 @@ export function MudaOSSaasSettingsPanel() {
           hotmartProductId,
           hotmartCheckoutUrl,
           trialDays: Number(trialDays),
+          cloudServerUrl,
+          localAgentUrl,
           plans: {
             Starter: Number(priceStarter),
             Pro: Number(pricePro),
@@ -504,6 +513,74 @@ export function MudaOSSaasSettingsPanel() {
             />
           </div>
         </div>
+
+        <div className="grid gap-3 md:grid-cols-2 border-t border-border pt-3">
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">URL do Servidor 24h (Cloud / Produção)</label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={cloudServerUrl}
+                onChange={(e) => setCloudServerUrl(e.target.value)}
+                placeholder="https://api.seudominio.com.br"
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await serverFetch("/api/mudaos/saas/test-server", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${getStoredAuthToken()}`,
+                    },
+                    body: JSON.stringify({ url: cloudServerUrl }),
+                  });
+                  const d = await res.json();
+                  setServerTestMsg(
+                    d.ok ? `Servidor 24h online (${d.latencyMs}ms)` : `Servidor 24h offline: ${d.error ?? d.status}`,
+                  );
+                }}
+                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground hover:bg-muted"
+              >
+                Testar
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">URL do Agente Local (Desktop / MausBot)</label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={localAgentUrl}
+                onChange={(e) => setLocalAgentUrl(e.target.value)}
+                placeholder="http://localhost:8799"
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await serverFetch("/api/mudaos/saas/test-server", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${getStoredAuthToken()}`,
+                    },
+                    body: JSON.stringify({ url: localAgentUrl }),
+                  });
+                  const d = await res.json();
+                  setServerTestMsg(
+                    d.ok ? `Agente Local online (${d.latencyMs}ms)` : `Agente Local offline: ${d.error ?? d.status}`,
+                  );
+                }}
+                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground hover:bg-muted"
+              >
+                Testar
+              </button>
+            </div>
+          </div>
+        </div>
+        {serverTestMsg && <div className="text-xs text-muted-foreground">{serverTestMsg}</div>}
 
         <div className="flex justify-end">
           <button

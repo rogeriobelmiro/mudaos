@@ -513,6 +513,8 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       }
       if (typeof body.hotmartProductId === "string") state.config.hotmartProductId = body.hotmartProductId.trim();
       if (typeof body.hotmartCheckoutUrl === "string") state.config.hotmartCheckoutUrl = body.hotmartCheckoutUrl.trim();
+      if (typeof body.cloudServerUrl === "string") state.config.cloudServerUrl = body.cloudServerUrl.trim();
+      if (typeof body.localAgentUrl === "string") state.config.localAgentUrl = body.localAgentUrl.trim();
       if (typeof body.trialDays === "number" && Number.isFinite(body.trialDays)) {
         state.config.trialDays = Math.max(1, Math.min(90, Math.round(body.trialDays)));
       }
@@ -531,6 +533,27 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         detail: `Configurações SaaS/Hotmart atualizadas.`,
       });
       return json(res, 200, { ok: true, config: publicSaasConfig(state.config) });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/saas/test-server") {
+      const user = getAuthUser();
+      if (!user || user.role !== "SUPER_ADMIN") {
+        return json(res, 403, { error: "Acesso restrito ao Super-Admin." });
+      }
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const targetUrl = String(body.url ?? "").trim().replace(/\/+$/, "");
+      if (!targetUrl) return json(res, 400, { ok: false, error: "Informe a URL do servidor." });
+      const started = Date.now();
+      try {
+        const resp = await fetch(`${targetUrl}/api/mudaos/auth/captcha`);
+        return json(res, 200, { ok: resp.ok, status: resp.status, latencyMs: Date.now() - started });
+      } catch (err) {
+        return json(res, 200, {
+          ok: false,
+          latencyMs: Date.now() - started,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/saas/subscriptions/")) {

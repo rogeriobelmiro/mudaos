@@ -39,6 +39,8 @@ export interface SaasConfig {
   hotmartCheckoutUrl: string;
   trialDays: number;
   plans: Record<SubscriptionPlan, number>;
+  cloudServerUrl?: string;
+  localAgentUrl?: string;
 }
 
 export interface AuthSaasState {
@@ -276,5 +278,7 @@ export function publicSaasConfig(config: SaasConfig) {
     hotmartCheckoutUrl: config.hotmartCheckoutUrl,
     trialDays: config.trialDays,
     plans: config.plans,
+    cloudServerUrl: config.cloudServerUrl ?? "",
+    localAgentUrl: config.localAgentUrl ?? "http://localhost:8799",
   };
 }
