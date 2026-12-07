@@ -162,6 +162,29 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         return json(res, 200, { company: saved });
       }
 
+      if (body.updateTeam && typeof body.updateTeam === "object") {
+        const t = body.updateTeam as Record<string, unknown>;
+        const teamId = String(t.id ?? "").trim();
+        const team = current.teams.find((x) => x.id === teamId);
+        if (!team) return json(res, 404, { error: "Time não encontrado." });
+        if (typeof t.name === "string" && t.name.trim()) team.name = t.name.trim();
+        if (typeof t.lead === "string") team.lead = t.lead.trim() || "A definir";
+        if (typeof t.description === "string") team.description = t.description.trim();
+        const saved = saveCompany(current);
+        appendAudit({ actor: actorLabel(ctx), action: "TEAM_UPDATED", resourceType: "COMPANY", resourceId: team.id, severity: "INFO", detail: `Time "${team.name}" atualizado.` });
+        return json(res, 200, { company: saved });
+      }
+
+      if (typeof body.deleteTeamId === "string" && body.deleteTeamId.trim()) {
+        const teamId = body.deleteTeamId.trim();
+        const before = current.teams.length;
+        current.teams = current.teams.filter((x) => x.id !== teamId);
+        if (current.teams.length === before) return json(res, 404, { error: "Time não encontrado." });
+        const saved = saveCompany(current);
+        appendAudit({ actor: actorLabel(ctx), action: "TEAM_DELETED", resourceType: "COMPANY", resourceId: teamId, severity: "SENSITIVE", detail: `Time ${teamId} removido.` });
+        return json(res, 200, { company: saved });
+      }
+
       if (body.addWorkspace && typeof body.addWorkspace === "object") {
         const w = body.addWorkspace as Record<string, unknown>;
         const name = String(w.name ?? "").trim();
@@ -175,6 +198,33 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         });
         const saved = saveCompany(current);
         appendAudit({ actor: actorLabel(ctx), action: "WORKSPACE_CREATED", resourceType: "COMPANY", severity: "INFO", detail: `Workspace "${name}" criado.` });
+        return json(res, 200, { company: saved });
+      }
+
+      if (body.updateWorkspace && typeof body.updateWorkspace === "object") {
+        const w = body.updateWorkspace as Record<string, unknown>;
+        const wsId = String(w.id ?? "").trim();
+        const ws = current.workspaces.find((x) => x.id === wsId);
+        if (!ws) return json(res, 404, { error: "Workspace não encontrado." });
+        if (typeof w.name === "string" && w.name.trim()) ws.name = w.name.trim();
+        if (typeof w.description === "string") ws.description = w.description.trim();
+        if (typeof w.instructions === "string") ws.instructions = w.instructions.trim();
+        const saved = saveCompany(current);
+        appendAudit({ actor: actorLabel(ctx), action: "WORKSPACE_UPDATED", resourceType: "COMPANY", resourceId: ws.id, severity: "INFO", detail: `Workspace "${ws.name}" atualizado.` });
+        return json(res, 200, { company: saved });
+      }
+
+      if (typeof body.deleteWorkspaceId === "string" && body.deleteWorkspaceId.trim()) {
+        const wsId = body.deleteWorkspaceId.trim();
+        if (current.workspaces.length <= 1) {
+          return json(res, 400, { error: "A empresa precisa manter pelo menos 1 workspace." });
+        }
+        current.workspaces = current.workspaces.filter((x) => x.id !== wsId);
+        if (current.activeWorkspaceId === wsId) {
+          current.activeWorkspaceId = current.workspaces[0]?.id;
+        }
+        const saved = saveCompany(current);
+        appendAudit({ actor: actorLabel(ctx), action: "WORKSPACE_DELETED", resourceType: "COMPANY", resourceId: wsId, severity: "SENSITIVE", detail: `Workspace ${wsId} removido.` });
         return json(res, 200, { company: saved });
       }
 

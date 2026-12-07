@@ -263,8 +263,11 @@ export function MudaOSPanel({
   const [companyPrivacy, setCompanyPrivacy] = useState("");
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamLead, setNewTeamLead] = useState("");
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [newWsName, setNewWsName] = useState("");
   const [newWsDesc, setNewWsDesc] = useState("");
+  const [newWsInstructions, setNewWsInstructions] = useState("");
+  const [editingWsId, setEditingWsId] = useState<string | null>(null);
   const [newTenantName, setNewTenantName] = useState("");
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
@@ -588,15 +591,31 @@ export function MudaOSPanel({
   async function handleAddTeam(e: React.FormEvent) {
     e.preventDefault();
     if (!newTeamName.trim()) return;
+    const payload = editingTeamId
+      ? { updateTeam: { id: editingTeamId, name: newTeamName.trim(), lead: newTeamLead.trim() } }
+      : { addTeam: { name: newTeamName.trim(), lead: newTeamLead.trim() } };
     const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ addTeam: { name: newTeamName.trim(), lead: newTeamLead.trim() } }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
+      setEditingTeamId(null);
       setNewTeamName("");
       setNewTeamLead("");
-      setNotice("Time adicionado.");
+      setNotice(editingTeamId ? "Time atualizado." : "Time adicionado.");
+      await loadOverview();
+    }
+  }
+
+  async function handleDeleteTeam(teamId: string) {
+    const res = await mudaFetch("/api/mudaos/company", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deleteTeamId: teamId }),
+    });
+    if (res.ok) {
+      setNotice("Time removido.");
       await loadOverview();
     }
   }
@@ -604,17 +623,51 @@ export function MudaOSPanel({
   async function handleAddWorkspace(e: React.FormEvent) {
     e.preventDefault();
     if (!newWsName.trim()) return;
+    const payload = editingWsId
+      ? {
+          updateWorkspace: {
+            id: editingWsId,
+            name: newWsName.trim(),
+            description: newWsDesc.trim(),
+            instructions: newWsInstructions.trim(),
+          },
+        }
+      : {
+          addWorkspace: {
+            name: newWsName.trim(),
+            description: newWsDesc.trim(),
+            instructions: newWsInstructions.trim(),
+          },
+        };
     const res = await mudaFetch("/api/mudaos/company", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ addWorkspace: { name: newWsName.trim(), description: newWsDesc.trim() } }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
+      setEditingWsId(null);
       setNewWsName("");
       setNewWsDesc("");
-      setNotice("Workspace criado.");
+      setNewWsInstructions("");
+      setNotice(editingWsId ? "Workspace atualizado." : "Workspace criado.");
       await loadOverview();
     }
+  }
+
+  async function handleDeleteWorkspace(wsId: string) {
+    setError(null);
+    const res = await mudaFetch("/api/mudaos/company", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deleteWorkspaceId: wsId }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setError(json.error || "Erro ao remover workspace.");
+      return;
+    }
+    setNotice("Workspace removido.");
+    await loadOverview();
   }
 
   async function handleSaveLibrary(e: React.FormEvent) {
@@ -1905,44 +1958,87 @@ export function MudaOSPanel({
                     <div className="space-y-2 rounded-xl border border-hairline bg-card p-4">
                       <h3 className="text-xs font-semibold text-ink">Times ({data?.company.teams.length ?? 0})</h3>
                       <div className="space-y-2">
-                        {(data?.company.teams ?? []).map((t) => (
-                          <div key={t.id} className="space-y-1.5 rounded-lg bg-inset px-3 py-2 text-xs">
-                            <div>
-                              <span className="font-medium text-ink">{t.name}</span>
-                              <span className="ml-2 text-ink-secondary">· {t.lead}</span>
-                            </div>
-                            {availableBots.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                <span className="text-[10px] text-ink-tertiary">
-                                  Agentes ({t.allowedBotIds?.length ? `${t.allowedBotIds.length} restritos` : "todos"}):
-                                </span>
-                                {availableBots.map((b) => {
-                                  const active = (t.allowedBotIds ?? []).includes(b.id);
-                                  return (
-                                    <button
-                                      key={b.id}
-                                      type="button"
-                                      onClick={() => void handleToggleTeamBot(t.id, b.id)}
-                                      className={`rounded px-1.5 py-0.5 text-[10px] transition ${
-                                        active
-                                          ? "bg-accent text-accent-ink font-medium"
-                                          : "bg-control text-ink-secondary hover:bg-ink/[0.06]"
-                                      }`}
-                                    >
-                                      {b.name}
-                                    </button>
-                                  );
-                                })}
+                        {(data?.company.teams ?? []).map((t) => {
+                          const selectedIds = t.allowedBotIds ?? [];
+                          const selectedBots = availableBots.filter((b) => selectedIds.includes(b.id));
+                          const unselectedBots = availableBots.filter((b) => !selectedIds.includes(b.id));
+                          return (
+                            <div key={t.id} className="space-y-1.5 rounded-lg bg-inset px-3 py-2 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="font-medium text-ink">{t.name}</span>
+                                  <span className="ml-2 text-ink-secondary">· {t.lead}</span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingTeamId(t.id);
+                                      setNewTeamName(t.name);
+                                      setNewTeamLead(t.lead);
+                                    }}
+                                    className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                    title="Editar time"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteTeam(t.id)}
+                                    className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                    title="Apagar time"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        ))}
+                              {availableBots.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  {selectedBots.length === 0 ? (
+                                    <span className="text-[10px] text-ink-tertiary">
+                                      Todos os agentes liberados
+                                    </span>
+                                  ) : (
+                                    selectedBots.map((b) => (
+                                      <button
+                                        key={b.id}
+                                        type="button"
+                                        onClick={() => void handleToggleTeamBot(t.id, b.id)}
+                                        title={`Remover ${b.name} do time`}
+                                        className="inline-flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-ink hover:opacity-85"
+                                      >
+                                        {b.name} ×
+                                      </button>
+                                    ))
+                                  )}
+                                  {unselectedBots.length > 0 && (
+                                    <select
+                                      aria-label={`Incluir agente em ${t.name}`}
+                                      value=""
+                                      onChange={(e) => {
+                                        if (e.target.value) void handleToggleTeamBot(t.id, e.target.value);
+                                      }}
+                                      className="rounded border border-hairline bg-control px-1.5 py-0.5 text-[10px] text-ink"
+                                    >
+                                      <option value="">+ Incluir agente...</option>
+                                      {unselectedBots.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                          {b.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                      <form onSubmit={handleAddTeam} className="flex gap-2 pt-1">
+                      <form onSubmit={handleAddTeam} className="flex flex-wrap gap-2 pt-1">
                         <input
                           value={newTeamName}
                           onChange={(e) => setNewTeamName(e.target.value)}
-                          placeholder="Novo time"
+                          placeholder={editingTeamId ? "Editar nome do time" : "Novo time"}
                           className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
                         <input
@@ -1952,8 +2048,21 @@ export function MudaOSPanel({
                           className="w-32 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                         />
                         <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
-                          Adicionar
+                          {editingTeamId ? "Salvar" : "Adicionar"}
                         </button>
+                        {editingTeamId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTeamId(null);
+                              setNewTeamName("");
+                              setNewTeamLead("");
+                            }}
+                            className="rounded-lg px-2 py-1.5 text-xs text-ink-secondary hover:text-ink"
+                          >
+                            Cancelar
+                          </button>
+                        )}
                       </form>
                     </div>
 
@@ -1961,28 +2070,82 @@ export function MudaOSPanel({
                       <h3 className="text-xs font-semibold text-ink">Workspaces ({data?.company.workspaces.length ?? 0})</h3>
                       <div className="space-y-1.5">
                         {(data?.company.workspaces ?? []).map((w) => (
-                          <div key={w.id} className="rounded-lg bg-inset px-3 py-2 text-xs">
-                            <p className="font-medium text-ink">{w.name}</p>
-                            {w.description && <p className="text-[11px] text-ink-secondary">{w.description}</p>}
+                          <div key={w.id} className="flex items-start justify-between gap-2 rounded-lg bg-inset px-3 py-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-medium text-ink">{w.name}</p>
+                              {w.description && <p className="text-[11px] text-ink-secondary">{w.description}</p>}
+                              {w.instructions && (
+                                <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-tertiary">
+                                  Instruções: {w.instructions}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingWsId(w.id);
+                                  setNewWsName(w.name);
+                                  setNewWsDesc(w.description || "");
+                                  setNewWsInstructions(w.instructions || "");
+                                }}
+                                className="rounded p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                                title="Editar workspace"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteWorkspace(w.id)}
+                                className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                                title="Apagar workspace"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
-                      <form onSubmit={handleAddWorkspace} className="flex gap-2 pt-1">
-                        <input
-                          value={newWsName}
-                          onChange={(e) => setNewWsName(e.target.value)}
-                          placeholder="Novo workspace"
-                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                        />
-                        <input
-                          value={newWsDesc}
-                          onChange={(e) => setNewWsDesc(e.target.value)}
-                          placeholder="Descrição"
-                          className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                        />
-                        <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
-                          Criar
-                        </button>
+                      <form onSubmit={handleAddWorkspace} className="space-y-2 pt-1">
+                        <div className="flex gap-2">
+                          <input
+                            value={newWsName}
+                            onChange={(e) => setNewWsName(e.target.value)}
+                            placeholder={editingWsId ? "Editar nome do workspace" : "Novo workspace"}
+                            className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                          />
+                          <input
+                            value={newWsDesc}
+                            onChange={(e) => setNewWsDesc(e.target.value)}
+                            placeholder="Descrição"
+                            className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            value={newWsInstructions}
+                            onChange={(e) => setNewWsInstructions(e.target.value)}
+                            placeholder="Instruções globais do workspace (opcional)"
+                            className="flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                          />
+                          <button type="submit" className="rounded-lg bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]">
+                            {editingWsId ? "Salvar" : "Criar"}
+                          </button>
+                          {editingWsId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingWsId(null);
+                                setNewWsName("");
+                                setNewWsDesc("");
+                                setNewWsInstructions("");
+                              }}
+                              className="rounded-lg px-2 py-1.5 text-xs text-ink-secondary hover:text-ink"
+                            >
+                              Cancelar
+                            </button>
+                          )}
+                        </div>
                       </form>
                     </div>
 
