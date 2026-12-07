@@ -415,16 +415,16 @@ export function inferPmariaFolder(relPath: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-  // 1. Projetos (1 Projetos, 01_Projetos, 1_Projetos, etc.)
-  if (
-    clean.startsWith("1 ") ||
-    clean.startsWith("1_") ||
-    clean.startsWith("1-") ||
-    clean.startsWith("01") ||
-    clean.includes("projeto")
-  ) {
-    return "01_Projetos";
-  }
+  // Prioridade absoluta: prefixo da pasta raiz PMARIA (1..6 / 01..06)
+  if (/^(0?1)[\s_-]/.test(clean)) return "01_Projetos";
+  if (/^(0?2)[\s_-]/.test(clean)) return "02_Memoria";
+  if (/^(0?3)[\s_-]/.test(clean)) return "03_Areas";
+  if (/^(0?4)[\s_-]/.test(clean)) return "04_Recursos";
+  if (/^(0?5)[\s_-]/.test(clean)) return "05_Inbox";
+  if (/^(0?6)[\s_-]/.test(clean)) return "06_Arquivo";
+
+  // Fallback por palavras-chave apenas quando não há prefixo numérico
+  if (clean.includes("projeto")) return "01_Projetos";
 
   // 2. Inbox (5 Inbox, 05_Inbox, prompts de IA)
   if (
