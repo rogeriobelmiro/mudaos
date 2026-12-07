@@ -793,9 +793,25 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (body.channel === "whatsapp" || body.channel === "telegram") labs.directCeo.channel = body.channel;
       if (typeof body.destination === "string") labs.directCeo.destination = body.destination.trim();
       if (typeof body.dailyTime === "string") labs.directCeo.dailyTime = body.dailyTime;
-      if (body.sendTest === true) labs.directCeo.lastSentAt = new Date().toISOString();
+      let preview: string | undefined;
+      if (body.sendTest === true) {
+        labs.directCeo.lastSentAt = new Date().toISOString();
+        const pending = labs.approvals.filter((a) => a.status === "pending").length;
+        preview = `[MudaOS Direct-to-CEO • ${labs.directCeo.dailyTime}]\nDestino: ${labs.directCeo.destination || "não informado"}\n• Aprovações pendentes (2 chaves): ${pending}\n• Documentos no Brain PMARIA: ${getPmaria().entries.length}\n• Vigias 24/7 ativos: ${listWatchers().length}\nResponda APROVAR para liberar pendências.`;
+      }
       saveLabsState(mudaosDir, labs);
-      return json(res, 200, { ok: true, directCeo: labs.directCeo });
+      return json(res, 200, {
+        ok: true,
+        directCeo: labs.directCeo,
+        ...(preview
+          ? {
+              delivered: false,
+              preview,
+              reason:
+                "Nenhum gateway WhatsApp (Evolution API / Cloud API) conectado ainda; resumo gerado em modo preview.",
+            }
+          : {}),
+      });
     }
 
     if (method === "GET" && path === "/api/mudaos/pmaria/search") {

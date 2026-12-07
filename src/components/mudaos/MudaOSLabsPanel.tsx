@@ -31,6 +31,7 @@ export function MudaOSLabsPanel() {
   const [shadowRef, setShadowRef] = useState("");
   const [ceoDest, setCeoDest] = useState("");
   const [ceoTime, setCeoTime] = useState("08:30");
+  const [ceoPreview, setCeoPreview] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -423,12 +424,14 @@ export function MudaOSLabsPanel() {
           <button
             type="button"
             onClick={async () => {
-              await serverFetch("/api/mudaos/labs/direct-ceo", {
+              const res = await serverFetch("/api/mudaos/labs/direct-ceo", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ enabled: true, destination: ceoDest, dailyTime: ceoTime, sendTest: true }),
               });
-              setNotice("Configuração Direct-to-CEO salva e resumo de teste registrado!");
+              const d = await res.json();
+              setCeoPreview(d.preview ?? null);
+              setNotice(d.reason ?? "Configuração Direct-to-CEO salva!");
               await load();
             }}
             className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
@@ -436,6 +439,11 @@ export function MudaOSLabsPanel() {
             Salvar &amp; Enviar Teste
           </button>
         </div>
+        {ceoPreview && (
+          <pre className="whitespace-pre-wrap rounded-lg border border-hairline bg-inset p-3 text-xs text-ink-secondary">
+            {ceoPreview}
+          </pre>
+        )}
       </div>
     </div>
   );
