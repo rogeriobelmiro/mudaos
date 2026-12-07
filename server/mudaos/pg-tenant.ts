@@ -66,6 +66,34 @@ async function ensureSchema(p: Pool): Promise<void> {
       watcher_count INTEGER NOT NULL DEFAULT 0,
       synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS mudaos_users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'MEMBER',
+      tenant_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_login_at TIMESTAMPTZ
+    );
+    CREATE TABLE IF NOT EXISTS mudaos_subscriptions (
+      tenant_id TEXT PRIMARY KEY,
+      tenant_name TEXT NOT NULL,
+      plan TEXT NOT NULL DEFAULT 'Enterprise',
+      status TEXT NOT NULL DEFAULT 'trial',
+      provider TEXT NOT NULL DEFAULT 'manual',
+      hotmart_subscriber_code TEXT,
+      hotmart_transaction TEXT,
+      buyer_email TEXT,
+      price_cents INTEGER NOT NULL DEFAULT 0,
+      current_period_end TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS mudaos_saas_config (
+      id TEXT PRIMARY KEY,
+      config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   schemaReady = true;
 }
@@ -144,4 +172,94 @@ export function getPostgresStatus() {
     lastSyncedAt,
     ...(lastError ? { error: lastError } : {}),
   };
+}
+
+export async function syncSaasToPostgres(params: {
+  users: Array<{
+    id: string;
+    email: string;
+    name: string;
+    passwordHash: string;
+    role: string;
+    tenantId: string;
+    createdAt: string;
+    lastLoginAt: string | null;
+  }>;
+  subscriptions: Array<{
+    tenantId: string;
+    tenantName: string;
+    plan: string;
+    status: string;
+    provider: string;
+    hotmartSubscriberCode?: string;
+    hotmartTransaction?: string;
+    buyerEmail?: string;
+    priceCents: number;
+    currentPeriodEnd: string;
+    updatedAt: string;
+  }>;
+  config: Record<string, unknown>;
+}): Promise<{ synced: boolean; error?: string }> {
+  const p = getPool();
+  if (!p) return { synced: false, error: "DATABASE_URL não configurada." };
+  try {
+    await ensureSchema(p);
+    for (const u of params.users) {
+      await p.query(
+        `INSERT INTO mudaos_users (id, email, name, password_hash, role, tenant_id, created_at, last_login_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (id) DO UPDATE SET
+           email = EXCLUDED.email,
+           name = EXCLUDED.name,
+           password_hash = EXCLUDED.password_hash,
+           role = EXCLUDED.role,
+           tenant_id = EXCLUDED.tenant_id,
+           last_login_at = EXCLUDED.last_login_at`,
+        [u.id, u.email, u.name, u.passwordHash, u.role, u.tenantId, u.createdAt, u.lastLoginAt],
+      );
+    }
+    for (const s of params.subscriptions) {
+      await p.query(
+        `INSERT INTO mudaos_subscriptions (tenant_id, tenant_name, plan, status, provider, hotmart_subscriber_code, hotmart_transaction, buyer_email, price_cents, current_period_end, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+         ON CONFLICT (tenant_id) DO UPDATE SET
+           tenant_name = EXCLUDED.tenant_name,
+           plan = EXCLUDED.plan,
+           status = EXCLUDED.status,
+           provider = EXCLUDED.provider,
+           hotmart_subscriber_code = EXCLUDED.hotmart_subscriber_code,
+           hotmart_transaction = EXCLUDED.hotmart_transaction,
+           buyer_email = EXCLUDED.buyer_email,
+           price_cents = EXCLUDED.price_cents,
+           current_period_end = EXCLUDED.current_period_end,
+           updated_at = NOW()`,
+        [
+          s.tenantId,
+          s.tenantName,
+          s.plan,
+          s.status,
+          s.provider,
+          s.hotmartSubscriberCode ?? null,
+          s.hotmartTransaction ?? null,
+          s.buyerEmail ?? null,
+          s.priceCents,
+          s.currentPeriodEnd,
+        ],
+      );
+    }
+    await p.query(
+      `INSERT INTO mudaos_saas_config (id, config_json, updated_at)
+       VALUES ('default', $1::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         config_json = EXCLUDED.config_json,
+         updated_at = NOW()`,
+      [JSON.stringify(params.config)],
+    );
+    lastSyncedAt = new Date().toISOString();
+    lastError = null;
+    return { synced: true };
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : String(err);
+    return { synced: false, error: lastError };
+  }
 }

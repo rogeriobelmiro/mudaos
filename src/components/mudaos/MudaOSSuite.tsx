@@ -28,6 +28,16 @@ import {
   X,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
+import {
+  LogOut,
+  MudaOSAuthScreen,
+  MudaOSSaasSettingsPanel,
+  Settings,
+  getStoredAuthToken,
+  setStoredAuthToken,
+  type AuthUser,
+  type TenantSubscriptionView,
+} from "./MudaOSAuthAndSaas";
 import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
@@ -134,7 +144,7 @@ interface OverviewPayload {
   activeMemberEmail?: string;
 }
 
-type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
 const MUDAOS_NAV_ITEMS: Array<{
@@ -222,6 +232,34 @@ export function MudaOSPanel({
   const open = activeNav !== "agents";
   const tab: TabId = open ? activeNav : "pmaria";
   const setTab = (next: TabId) => onSelectNav(next);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authSub, setAuthSub] = useState<TenantSubscriptionView | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    const token = getStoredAuthToken();
+    if (!token) {
+      setAuthChecked(true);
+      return;
+    }
+    serverFetch("/api/mudaos/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const d = await res.json();
+          setAuthUser(d.user ?? null);
+          setAuthSub(d.subscription ?? null);
+        } else {
+          setStoredAuthToken("");
+        }
+      })
+      .catch(() => {
+        // keep offline state
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
+
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -925,6 +963,20 @@ export function MudaOSPanel({
 
   if (!open) return null;
 
+  if (authChecked && !authUser) {
+    return (
+      <main className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-app text-ink">
+        <MudaOSAuthScreen
+          onAuthenticated={(user, sub) => {
+            setAuthUser(user);
+            setAuthSub(sub);
+            void loadOverview();
+          }}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-3.5">
@@ -1004,6 +1056,21 @@ export function MudaOSPanel({
           >
             Voltar aos Agentes
           </button>
+          {authUser && (
+            <button
+              type="button"
+              onClick={() => {
+                setStoredAuthToken("");
+                setAuthUser(null);
+                setAuthSub(null);
+              }}
+              title={`Conectado como ${authUser.email} (${authSub?.plan ?? "SaaS"} · ${authSub?.status ?? "ativo"})`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-2.5 py-1.5 text-xs text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sair
+            </button>
+          )}
         </div>
       </div>
 
@@ -1013,6 +1080,9 @@ export function MudaOSPanel({
                 { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
+                ...(authUser?.role === "SUPER_ADMIN"
+                  ? [{ id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
+                  : []),
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -2333,6 +2403,8 @@ export function MudaOSPanel({
                 </div>
                 </div>
               )}
+
+              {tab === "saas" && authUser?.role === "SUPER_ADMIN" && <MudaOSSaasSettingsPanel />}
 
               {tab === "audit" && (
                 <div className="space-y-3">

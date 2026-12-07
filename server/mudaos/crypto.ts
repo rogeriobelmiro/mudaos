@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -59,4 +59,49 @@ export function decryptVaultValue(
     decipher.final(),
   ]);
   return decrypted.toString("utf8");
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const parts = stored.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, hashHex] = parts;
+  if (!salt || !hashHex) return false;
+  const expected = Buffer.from(hashHex, "hex");
+  const actual = scryptSync(password, salt, 64);
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
+}
+
+export function signPayload(mudaosDir: string, payload: Record<string, unknown>): string {
+  const key = resolveMasterKey(mudaosDir);
+  const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", key).update(data).digest("base64url");
+  return `${data}.${sig}`;
+}
+
+export function verifySignedPayload<T extends Record<string, unknown>>(
+  mudaosDir: string,
+  token: string,
+): T | null {
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const data = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!data || !sig) return null;
+  const key = resolveMasterKey(mudaosDir);
+  const expectedSig = createHmac("sha256", key).update(data).digest("base64url");
+  const a = Buffer.from(sig, "utf8");
+  const b = Buffer.from(expectedSig, "utf8");
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    return JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as T;
+  } catch {
+    return null;
+  }
 }

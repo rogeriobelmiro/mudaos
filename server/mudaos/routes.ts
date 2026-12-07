@@ -1,8 +1,24 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
-import { getPostgresStatus, syncTenantToPostgres } from "./pg-tenant.ts";
+import { getPostgresStatus, syncSaasToPostgres, syncTenantToPostgres } from "./pg-tenant.ts";
+import {
+  authenticateUser,
+  createMathCaptcha,
+  ensureTenantSubscription,
+  issueAuthToken,
+  loadAuthSaasState,
+  publicSaasConfig,
+  registerCompanyUser,
+  sanitizeUser,
+  saveAuthSaasState,
+  verifyAuthToken,
+  verifyMathCaptcha,
+  type SubscriptionPlan,
+  type SubscriptionStatus,
+} from "./auth-store.ts";
 import {
   appendAudit,
   createOrSwitchTenant,
@@ -335,7 +351,253 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
           watchers: listWatchers().length,
         },
       });
-      return json(res, pgSync.synced ? 200 : 502, { ...pgSync, postgres: getPostgresStatus() });
+      const mudaosDir = join(process.cwd(), ".mudaos");
+      const saas = loadAuthSaasState(mudaosDir, active.id, active.name);
+      const saasSync = await syncSaasToPostgres({
+        users: saas.users,
+        subscriptions: saas.subscriptions,
+        config: saas.config as unknown as Record<string, unknown>,
+      });
+      return json(res, pgSync.synced && saasSync.synced ? 200 : 502, {
+        ...pgSync,
+        saasSynced: saasSync.synced,
+        ...(saasSync.error ? { saasError: saasSync.error } : {}),
+        postgres: getPostgresStatus(),
+      });
+    }
+
+    // --- Auth, Captcha, SaaS & Hotmart ---
+    const mudaosDir = join(process.cwd(), ".mudaos");
+    const getAuthUser = () => {
+      const authHeader = String(ctx.req.headers.authorization ?? "");
+      const token = authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : String(ctx.req.headers["x-mudaos-token"] ?? "").trim();
+      if (!token) return null;
+      const payload = verifyAuthToken(mudaosDir, token);
+      if (!payload) return null;
+      const state = loadAuthSaasState(mudaosDir);
+      return state.users.find((u) => u.id === payload.userId) ?? null;
+    };
+
+    if (method === "GET" && path === "/api/mudaos/auth/captcha") {
+      return json(res, 200, createMathCaptcha(mudaosDir));
+    }
+
+    if (method === "GET" && path === "/api/mudaos/auth/me") {
+      const user = getAuthUser();
+      if (!user) return json(res, 401, { error: "Não autenticado." });
+      const reg = getTenantRegistry();
+      const sub = ensureTenantSubscription(
+        mudaosDir,
+        user.tenantId,
+        reg.tenants.find((t) => t.id === user.tenantId)?.name ?? "Empresa",
+      );
+      return json(res, 200, { user: sanitizeUser(user), subscription: sub });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/auth/login") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const email = String(body.email ?? "").trim();
+      const password = String(body.password ?? "");
+      const captchaToken = String(body.captchaToken ?? "");
+      const captchaAnswer = body.captchaAnswer;
+      if (!verifyMathCaptcha(mudaosDir, captchaToken, captchaAnswer)) {
+        return json(res, 400, { error: "Captcha de somatória incorreto ou expirado." });
+      }
+      const user = authenticateUser(mudaosDir, email, password);
+      if (!user) {
+        return json(res, 401, { error: "E-mail ou senha inválidos." });
+      }
+      const token = issueAuthToken(mudaosDir, user);
+      const reg = getTenantRegistry();
+      const sub = ensureTenantSubscription(
+        mudaosDir,
+        user.tenantId,
+        reg.tenants.find((t) => t.id === user.tenantId)?.name ?? "Empresa",
+      );
+      appendAudit({
+        actor: user.email,
+        action: "AUTH_LOGIN",
+        resourceType: "COMPANY",
+        severity: "INFO",
+        detail: `Login realizado (${user.role}).`,
+      });
+      return json(res, 200, { token, user: sanitizeUser(user), subscription: sub });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/auth/register") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const companyName = String(body.companyName ?? "").trim();
+      const name = String(body.name ?? "").trim();
+      const email = String(body.email ?? "").trim();
+      const password = String(body.password ?? "");
+      const planRaw = String(body.plan ?? "Pro");
+      const plan: SubscriptionPlan =
+        planRaw === "Starter" || planRaw === "Enterprise" ? planRaw : "Pro";
+      const captchaToken = String(body.captchaToken ?? "");
+      const captchaAnswer = body.captchaAnswer;
+      if (!verifyMathCaptcha(mudaosDir, captchaToken, captchaAnswer)) {
+        return json(res, 400, { error: "Captcha de somatória incorreto ou expirado." });
+      }
+      if (!companyName || !name || !email || password.length < 6) {
+        return json(res, 400, { error: "Preencha empresa, nome, e-mail e senha (mín. 6 caracteres)." });
+      }
+      const reg = createOrSwitchTenant({ name: companyName, plan });
+      const activeTenant = reg.tenants.find((t) => t.id === reg.activeTenantId)!;
+      const created = registerCompanyUser(mudaosDir, {
+        email,
+        name,
+        password,
+        tenantId: activeTenant.id,
+        tenantName: activeTenant.name,
+        plan,
+      });
+      if (!created.ok) {
+        return json(res, 400, { error: created.error });
+      }
+      const token = issueAuthToken(mudaosDir, created.user);
+      appendAudit({
+        actor: created.user.email,
+        action: "SAAS_REGISTER",
+        resourceType: "COMPANY",
+        severity: "INFO",
+        detail: `Nova empresa cadastrada: "${activeTenant.name}" (plano ${plan}).`,
+      });
+      return json(res, 201, {
+        token,
+        user: sanitizeUser(created.user),
+        subscription: created.subscription,
+        tenant: activeTenant,
+      });
+    }
+
+    if (method === "GET" && path === "/api/mudaos/saas/overview") {
+      const user = getAuthUser();
+      if (!user || user.role !== "SUPER_ADMIN") {
+        return json(res, 403, { error: "Acesso restrito ao Super-Admin." });
+      }
+      const reg = getTenantRegistry();
+      loadAuthSaasState(mudaosDir);
+      for (const t of reg.tenants) {
+        ensureTenantSubscription(mudaosDir, t.id, t.name, (t.plan as SubscriptionPlan) || "Enterprise");
+      }
+      const updated = loadAuthSaasState(mudaosDir);
+      return json(res, 200, {
+        config: publicSaasConfig(updated.config),
+        subscriptions: updated.subscriptions,
+        users: updated.users.map(sanitizeUser),
+      });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/saas/config") {
+      const user = getAuthUser();
+      if (!user || user.role !== "SUPER_ADMIN") {
+        return json(res, 403, { error: "Acesso restrito ao Super-Admin." });
+      }
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const state = loadAuthSaasState(mudaosDir);
+      if (typeof body.hotmartEnabled === "boolean") state.config.hotmartEnabled = body.hotmartEnabled;
+      if (typeof body.hotmartHottok === "string" && body.hotmartHottok.trim()) {
+        state.config.hotmartHottok = body.hotmartHottok.trim();
+      }
+      if (typeof body.hotmartProductId === "string") state.config.hotmartProductId = body.hotmartProductId.trim();
+      if (typeof body.hotmartCheckoutUrl === "string") state.config.hotmartCheckoutUrl = body.hotmartCheckoutUrl.trim();
+      if (typeof body.trialDays === "number" && Number.isFinite(body.trialDays)) {
+        state.config.trialDays = Math.max(1, Math.min(90, Math.round(body.trialDays)));
+      }
+      if (body.plans && typeof body.plans === "object") {
+        const p = body.plans as Record<string, unknown>;
+        if (typeof p.Starter === "number") state.config.plans.Starter = p.Starter;
+        if (typeof p.Pro === "number") state.config.plans.Pro = p.Pro;
+        if (typeof p.Enterprise === "number") state.config.plans.Enterprise = p.Enterprise;
+      }
+      saveAuthSaasState(mudaosDir, state);
+      appendAudit({
+        actor: user.email,
+        action: "SAAS_CONFIG_UPDATED",
+        resourceType: "COMPANY",
+        severity: "INFO",
+        detail: `Configurações SaaS/Hotmart atualizadas.`,
+      });
+      return json(res, 200, { ok: true, config: publicSaasConfig(state.config) });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/saas/subscriptions/")) {
+      const user = getAuthUser();
+      if (!user || user.role !== "SUPER_ADMIN") {
+        return json(res, 403, { error: "Acesso restrito ao Super-Admin." });
+      }
+      const tenantId = decodeURIComponent(path.slice("/api/mudaos/saas/subscriptions/".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const state = loadAuthSaasState(mudaosDir);
+      const sub = state.subscriptions.find((s) => s.tenantId === tenantId);
+      if (!sub) return json(res, 404, { error: "Assinatura não encontrada." });
+      if (body.plan === "Starter" || body.plan === "Pro" || body.plan === "Enterprise") {
+        sub.plan = body.plan;
+        sub.priceCents = (state.config.plans[body.plan] ?? 497) * 100;
+      }
+      if (
+        body.status === "trial" ||
+        body.status === "active" ||
+        body.status === "past_due" ||
+        body.status === "canceled"
+      ) {
+        sub.status = body.status as SubscriptionStatus;
+      }
+      if (typeof body.currentPeriodEnd === "string" && body.currentPeriodEnd.trim()) {
+        sub.currentPeriodEnd = body.currentPeriodEnd.trim();
+      }
+      sub.provider = "manual";
+      sub.updatedAt = new Date().toISOString();
+      saveAuthSaasState(mudaosDir, state);
+      appendAudit({
+        actor: user.email,
+        action: "SAAS_SUBSCRIPTION_UPDATED",
+        resourceType: "COMPANY",
+        severity: "INFO",
+        detail: `Assinatura ${sub.tenantName}: ${sub.plan} (${sub.status}).`,
+      });
+      return json(res, 200, { ok: true, subscription: sub });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/webhooks/hotmart") {
+      const state = loadAuthSaasState(mudaosDir);
+      const hottokHeader = String(ctx.req.headers["x-hotmart-hottok"] ?? "").trim();
+      if (state.config.hotmartHottok && hottokHeader !== state.config.hotmartHottok) {
+        return json(res, 401, { error: "Hottok inválido." });
+      }
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const event = String(body.event ?? "");
+      const data = (body.data && typeof body.data === "object" ? body.data : {}) as Record<string, unknown>;
+      const buyer = (data.buyer && typeof data.buyer === "object" ? data.buyer : {}) as Record<string, unknown>;
+      const purchase = (data.purchase && typeof data.purchase === "object" ? data.purchase : {}) as Record<string, unknown>;
+      const subscriber = (data.subscriber && typeof data.subscriber === "object" ? data.subscriber : {}) as Record<string, unknown>;
+      const buyerEmail = String(buyer.email ?? "").trim().toLowerCase();
+      const sub = state.subscriptions.find((s) => s.buyerEmail?.toLowerCase() === buyerEmail);
+      if (sub) {
+        if (event === "PURCHASE_APPROVED" || event === "PURCHASE_COMPLETE") {
+          sub.status = "active";
+          sub.provider = "hotmart";
+          sub.hotmartTransaction = String(purchase.transaction ?? sub.hotmartTransaction ?? "");
+          sub.hotmartSubscriberCode = String(subscriber.code ?? sub.hotmartSubscriberCode ?? "");
+          sub.currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        } else if (event === "SUBSCRIPTION_CANCELLATION" || event === "PURCHASE_REFUNDED") {
+          sub.status = "canceled";
+        } else if (event === "PURCHASE_DELAYED") {
+          sub.status = "past_due";
+        }
+        sub.updatedAt = new Date().toISOString();
+        saveAuthSaasState(mudaosDir, state);
+      }
+      appendAudit({
+        actor: "hotmart-webhook",
+        action: "HOTMART_WEBHOOK",
+        resourceType: "COMPANY",
+        severity: "INFO",
+        detail: `Evento Hotmart: ${event || "desconhecido"}.`,
+      });
+      return json(res, 200, { ok: true, received: event });
     }
 
     if (method === "GET" && path === "/api/mudaos/pmaria/search") {
