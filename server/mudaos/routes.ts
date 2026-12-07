@@ -5,6 +5,15 @@ import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
 import { getPostgresStatus, syncSaasToPostgres, syncTenantToPostgres } from "./pg-tenant.ts";
 import {
+  addSupportMessage,
+  createSupportTicket,
+  listSupportTickets,
+  setSupportTicketCall,
+  updateSupportTicket,
+  type SupportCategory,
+  type SupportStatus,
+} from "./support.ts";
+import {
   BUSINESS_PACKS,
   evaluateShadowResponse,
   loadLabsState,
@@ -701,6 +710,65 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       labs.finops[workspaceId] = current;
       saveLabsState(mudaosDir, labs);
       return json(res, 200, { ok: true, rule: current });
+    }
+
+    // --- Suporte Técnico (Chamados para Super-Admin) ---
+    if (method === "GET" && path === "/api/mudaos/support/tickets") {
+      const tickets = listSupportTickets(mudaosDir);
+      return json(res, 200, { tickets });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/support/tickets") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      const description = String(body.description ?? "").trim();
+      const category = String(body.category ?? "ajuste") as SupportCategory;
+      const authorName = String(body.authorName ?? "Usuário").trim();
+      const authorEmail = String(body.authorEmail ?? "").trim();
+      const workspaceName = body.workspaceName ? String(body.workspaceName).trim() : undefined;
+      if (!title || !description) {
+        return json(res, 400, { error: "Informe título e descrição do chamado." });
+      }
+      const ticket = createSupportTicket(mudaosDir, {
+        title,
+        description,
+        category,
+        authorName,
+        authorEmail,
+        workspaceName,
+      });
+      return json(res, 201, { ok: true, ticket });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/support/tickets/") && path.endsWith("/messages")) {
+      const id = path.slice("/api/mudaos/support/tickets/".length, -"/messages".length);
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const text = String(body.text ?? "").trim();
+      const senderName = String(body.senderName ?? "Usuário").trim();
+      const senderRole = body.senderRole === "admin" ? "admin" : "user";
+      if (!text) return json(res, 400, { error: "Mensagem vazia." });
+      const updated = addSupportMessage(mudaosDir, id, { senderName, senderRole, text });
+      if (!updated) return json(res, 404, { error: "Chamado não encontrado." });
+      return json(res, 200, { ok: true, ticket: updated });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/support/tickets/") && path.endsWith("/call")) {
+      const id = path.slice("/api/mudaos/support/tickets/".length, -"/call".length);
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const calling = body.calling !== false;
+      const updated = setSupportTicketCall(mudaosDir, id, calling);
+      if (!updated) return json(res, 404, { error: "Chamado não encontrado." });
+      return json(res, 200, { ok: true, ticket: updated });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/support/tickets/")) {
+      const id = path.slice("/api/mudaos/support/tickets/".length);
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const status = body.status ? (String(body.status) as SupportStatus) : undefined;
+      const adminReply = body.adminReply !== undefined ? String(body.adminReply) : undefined;
+      const updated = updateSupportTicket(mudaosDir, id, { status, adminReply });
+      if (!updated) return json(res, 404, { error: "Chamado não encontrado." });
+      return json(res, 200, { ok: true, ticket: updated });
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/approvals") {

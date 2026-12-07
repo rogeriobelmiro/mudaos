@@ -321,8 +321,9 @@ export function getPmaria(): PmariaState {
   const state = readJson(join(mudaosDir(), "pmaria.json"), defaultPmaria);
   let changed = false;
   for (const entry of state.entries) {
-    if (entry.relativePath) {
-      const correct = inferPmariaFolder(entry.relativePath);
+    const source = entry.relativePath || entry.folderPath;
+    if (source) {
+      const correct = inferPmariaFolder(source);
       if (entry.folderPath !== correct) {
         entry.folderPath = correct;
         changed = true;
@@ -425,19 +426,17 @@ export function inferPmariaFolder(relPath: string): string {
     return "01_Projetos";
   }
 
-  // 2. IA, Agentes e Inbox (2 Memória/agents, 5 Inbox, prompts de IA)
+  // 2. Inbox (5 Inbox, 05_Inbox, prompts de IA)
   if (
-    clean.includes("agent") ||
-    clean.includes("brain") ||
     clean.startsWith("5 ") ||
     clean.startsWith("5_") ||
     clean.startsWith("05") ||
     clean.includes("inbox")
   ) {
-    return "05_IA_Brain_e_Agentes";
+    return "05_Inbox";
   }
 
-  // 3. Recursos e Rotinas (4 Recursos, 2 Memória/rotinas, 2 Memória/skills, playbooks)
+  // 3. Recursos (4 Recursos, 04_Recursos, rotinas, skills, playbooks)
   if (
     clean.startsWith("4 ") ||
     clean.startsWith("4_") ||
@@ -446,10 +445,10 @@ export function inferPmariaFolder(relPath: string): string {
     clean.includes("skill") ||
     clean.includes("recurso")
   ) {
-    return "04_Recursos_e_Rotinas";
+    return "04_Recursos";
   }
 
-  // 4. Arquivo Morto (6 Arquivo, 06_Arquivo_Morto, etc.)
+  // 4. Arquivo Morto (6 Arquivo, 06_Arquivo, etc.)
   if (
     clean.startsWith("6 ") ||
     clean.startsWith("6_") ||
@@ -457,21 +456,23 @@ export function inferPmariaFolder(relPath: string): string {
     clean.includes("arquivo morto") ||
     clean.includes("arquivo/")
   ) {
-    return "06_Arquivo_Morto";
+    return "06_Arquivo";
   }
 
-  // 5. Missões e Áreas / Memória corporativa (2 Memória/me.md, memory.md, etc.)
+  // 5. Memória corporativa (2 Memória/me.md, memory.md, agents, etc.)
   if (
     clean.startsWith("2 ") ||
     clean.startsWith("2_") ||
     clean.startsWith("02") ||
     clean.includes("memoria") ||
-    clean.includes("missao")
+    clean.includes("missao") ||
+    clean.includes("agent") ||
+    clean.includes("brain")
   ) {
-    return "02_Missoes_e_Areas";
+    return "02_Memoria";
   }
 
-  // 6. Áreas contínuas, clientes e arquivos (3 Áreas, 03_Arquivos_e_Dados)
+  // 6. Áreas contínuas e clientes (3 Áreas, 03_Areas)
   if (
     clean.startsWith("3 ") ||
     clean.startsWith("3_") ||
@@ -479,10 +480,10 @@ export function inferPmariaFolder(relPath: string): string {
     clean.includes("area") ||
     clean.includes("cliente")
   ) {
-    return "03_Arquivos_e_Dados";
+    return "03_Areas";
   }
 
-  return "03_Arquivos_e_Dados";
+  return "03_Areas";
 }
 
 export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSONAL"): {

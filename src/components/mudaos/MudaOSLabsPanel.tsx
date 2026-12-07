@@ -15,7 +15,13 @@ import {
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
 
-export function MudaOSLabsPanel() {
+export function MudaOSLabsPanel({
+  workspaces = [],
+  activeWorkspaceId,
+}: {
+  workspaces?: Array<{ id: string; name: string }>;
+  activeWorkspaceId?: string | null;
+}) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,6 +44,9 @@ export function MudaOSLabsPanel() {
   const [cloudPhoneNumberId, setCloudPhoneNumberId] = useState("");
   const [cloudAccessToken, setCloudAccessToken] = useState("");
   const [ceoPreview, setCeoPreview] = useState<string | null>(null);
+  const [selectedFinopsWs, setSelectedFinopsWs] = useState(
+    () => activeWorkspaceId || workspaces[0]?.id || "ws_default",
+  );
   const [finopsCap, setFinopsCap] = useState(1500);
   const [finopsAlert, setFinopsAlert] = useState(80);
   const [finopsFallback, setFinopsFallback] = useState("gemini-2.5-flash");
@@ -55,17 +64,15 @@ export function MudaOSLabsPanel() {
         setEvolutionUrl(d.labs?.directCeo?.evolutionUrl ?? "");
         setEvolutionInstance(d.labs?.directCeo?.evolutionInstance ?? "");
         setCloudPhoneNumberId(d.labs?.directCeo?.cloudPhoneNumberId ?? "");
-        const f = d.labs?.finops?.ws_default;
-        if (f) {
-          setFinopsCap(f.monthlyCapBrl ?? 1500);
-          setFinopsAlert(f.alertAtPercent ?? 80);
-          setFinopsFallback(f.autoFallbackModel ?? "gemini-2.5-flash");
-        }
+        const f = d.labs?.finops?.[selectedFinopsWs];
+        setFinopsCap(f?.monthlyCapBrl ?? 1500);
+        setFinopsAlert(f?.alertAtPercent ?? 80);
+        setFinopsFallback(f?.autoFallbackModel ?? "gemini-2.5-flash");
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedFinopsWs]);
 
   useEffect(() => {
     void load();
@@ -78,7 +85,13 @@ export function MudaOSLabsPanel() {
   const labs = data?.labs ?? {};
   const health = data?.health ?? { score: 80, bottlenecks: [] };
   const packs = data?.packs ?? [];
-  const finopsRule = labs.finops?.ws_default ?? { monthlyCapBrl: 1500, spentBrl: 420, alertAtPercent: 80, autoFallbackModel: "gemini-2.5-flash" };
+  const finopsRule = labs.finops?.[selectedFinopsWs] ?? {
+    monthlyCapBrl: 1500,
+    spentBrl: selectedFinopsWs === "ws_default" ? 420 : 0,
+    alertAtPercent: 80,
+    autoFallbackModel: "gemini-2.5-flash",
+  };
+  const workspaceOptions = workspaces.length > 0 ? workspaces : [{ id: "ws_default", name: "Workspace Padrão" }];
 
   return (
     <div className="space-y-5">
@@ -194,9 +207,30 @@ export function MudaOSLabsPanel() {
 
         {/* 3. FinOps Automático */}
         <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Coins className="h-4 w-4 text-accent-text" />
-            <h3 className="text-sm font-semibold text-ink">3. FinOps Automático por Workspace</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Coins className="h-4 w-4 text-accent-text" />
+              <h3 className="text-sm font-semibold text-ink">3. FinOps Automático por Workspace</h3>
+            </div>
+            <select
+              value={selectedFinopsWs}
+              onChange={(e) => {
+                const wsId = e.target.value;
+                setSelectedFinopsWs(wsId);
+                const f = labs.finops?.[wsId];
+                setFinopsCap(f?.monthlyCapBrl ?? 1500);
+                setFinopsAlert(f?.alertAtPercent ?? 80);
+                setFinopsFallback(f?.autoFallbackModel ?? "gemini-2.5-flash");
+              }}
+              aria-label="Selecionar Workspace para FinOps"
+              className="rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+            >
+              {workspaceOptions.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="text-xs text-ink-secondary">
             Gasto atual: <strong className="text-ink">R$ {finopsRule.spentBrl}</strong> / Teto: R$ {finopsRule.monthlyCapBrl} • Alerta: {finopsRule.alertAtPercent}% • Fallback:{" "}
@@ -246,7 +280,7 @@ export function MudaOSLabsPanel() {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  workspaceId: "ws_default",
+                  workspaceId: selectedFinopsWs,
                   monthlyCapBrl: finopsCap,
                   alertAtPercent: finopsAlert,
                   autoFallbackModel: finopsFallback,

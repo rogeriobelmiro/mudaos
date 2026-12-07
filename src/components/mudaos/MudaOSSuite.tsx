@@ -11,6 +11,7 @@ import {
   EyeOff,
   FolderOpen,
   Layers,
+  LifeBuoy,
   Loader2,
   Lock,
   Pause,
@@ -39,6 +40,7 @@ import {
   type TenantSubscriptionView,
 } from "./MudaOSAuthAndSaas";
 import { MudaOSLabsPanel } from "./MudaOSLabsPanel";
+import { MudaOSSupportPanel } from "./MudaOSSupportPanel";
 import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
@@ -145,7 +147,7 @@ interface OverviewPayload {
   activeMemberEmail?: string;
 }
 
-type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "saas";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "support" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
 const MUDAOS_NAV_ITEMS: Array<{
@@ -159,6 +161,7 @@ const MUDAOS_NAV_ITEMS: Array<{
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
   { id: "labs", label: "Inovação & AI Ops", icon: Sparkles },
+  { id: "support", label: "Suporte Técnico", icon: LifeBuoy },
 ];
 
 export function MudaOSSideMenu({
@@ -398,6 +401,30 @@ export function MudaOSPanel({
   const tab: TabId = open ? activeNav : "pmaria";
   const setTab = (next: TabId) => onSelectNav(next);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [callingSupportTicket, setCallingSupportTicket] = useState<{ id: string; title: string } | null>(null);
+
+  const checkSupportCalls = useCallback(async () => {
+    try {
+      const res = await serverFetch("/api/mudaos/support/tickets");
+      if (!res.ok) return;
+      const d = await res.json();
+      const tickets = Array.isArray(d.tickets) ? d.tickets : [];
+      const active = tickets.find(
+        (t: any) =>
+          t.callingUser === true &&
+          (!authUser?.email || !t.authorEmail || t.authorEmail === authUser.email),
+      );
+      setCallingSupportTicket(active ? { id: active.id, title: active.title } : null);
+    } catch {
+      // ignore
+    }
+  }, [authUser?.email]);
+
+  useEffect(() => {
+    void checkSupportCalls();
+    const timer = setInterval(() => void checkSupportCalls(), 15000);
+    return () => clearInterval(timer);
+  }, [checkSupportCalls]);
   const [authSub, setAuthSub] = useState<TenantSubscriptionView | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -1246,11 +1273,13 @@ export function MudaOSPanel({
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
                 { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
+                { id: "support" as const, label: "Suporte Técnico", icon: LifeBuoy },
                 ...(authUser?.role === "SUPER_ADMIN"
                   ? [{ id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
                   : []),
               ].map((item) => {
                 const Icon = item.icon;
+                const isSupportCalling = item.id === "support" && Boolean(callingSupportTicket);
                 return (
                   <button
                     key={item.id}
@@ -1261,13 +1290,18 @@ export function MudaOSPanel({
                       setNotice(null);
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
-                      tab === item.id
-                        ? "bg-raised text-accent-text ring-1 ring-accent-border"
-                        : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                      isSupportCalling
+                        ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/60 animate-pulse"
+                        : tab === item.id
+                          ? "bg-raised text-accent-text ring-1 ring-accent-border"
+                          : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
                     {item.label}
+                    {isSupportCalling && (
+                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-amber-400" />
+                    )}
                   </button>
                 );
               })}
@@ -2570,7 +2604,60 @@ export function MudaOSPanel({
                 </div>
               )}
 
-              {tab === "labs" && <MudaOSLabsPanel />}
+              {tab === "labs" && (
+                <MudaOSLabsPanel
+                  workspaces={data?.company.workspaces ?? []}
+                  activeWorkspaceId={data?.company.activeWorkspaceId}
+                />
+              )}
+              {tab === "support" && (
+                <MudaOSSupportPanel
+                  isSuperAdmin={authUser?.role === "SUPER_ADMIN"}
+                  userName={authUser?.name}
+                  userEmail={authUser?.email}
+                  workspaceName={
+                    data?.company.workspaces.find((w) => w.id === data?.company.activeWorkspaceId)?.name
+                  }
+                  onCallStatusChange={() => void checkSupportCalls()}
+                />
+              )}
+              {callingSupportTicket && tab !== "support" && (
+                <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-amber-500/50 bg-card p-4 shadow-2xl space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                    <LifeBuoy className="h-4 w-4 animate-bounce" />
+                    Suporte Técnico chamando você!
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    O Super-Admin / Suporte Técnico solicitou sua atenção no chamado:{" "}
+                    <strong className="text-ink">{callingSupportTicket.title}</strong>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab("support");
+                      }}
+                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                    >
+                      Abrir Chat do Suporte
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await serverFetch(`/api/mudaos/support/tickets/${callingSupportTicket.id}/call`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ calling: false }),
+                        });
+                        setCallingSupportTicket(null);
+                      }}
+                      className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
+                    >
+                      Dispensar
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {tab === "saas" && authUser?.role === "SUPER_ADMIN" && <MudaOSSaasSettingsPanel />}
 
