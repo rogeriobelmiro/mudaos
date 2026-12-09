@@ -20,6 +20,7 @@ import { engineBody } from "../../shared/object-bodies";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { t } from "@/lib/i18n";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
+import { CorporateBotIcon } from "./CorporateBotIcon";
 import { ObjectAvatar } from "./ObjectAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
 
@@ -265,6 +266,23 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   });
 
   if (outcome !== "flatImage") {
+    const useCorporateIcon =
+      Boolean(bot.name) &&
+      !bot.mascotBody &&
+      bot.mascotFaceColor === undefined &&
+      !bot.mascotBodyColor &&
+      !bot.mascotMaterial;
+    if (useCorporateIcon) {
+      return (
+        <CorporateBotIcon
+          name={bot.name ?? "Agente"}
+          color={bot.color}
+          size={size}
+          state={mascotProps.state}
+          label={label ?? bot.name}
+        />
+      );
+    }
     return (
       <MausAvatar
         bodyId={wornBody(bot.mascotBody, bot.color, festival)}
