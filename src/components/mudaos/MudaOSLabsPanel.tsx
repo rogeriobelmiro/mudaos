@@ -96,24 +96,24 @@ export function MudaOSLabsPanel({
   return (
     <div className="space-y-5">
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-success/30 bg-success/15 px-4 py-2.5 text-xs text-success">
           {notice}
         </div>
       )}
 
       {/* 9. Radar de Gargalos (AI Ops Health Score) */}
-      <div className="rounded-2xl border border-hairline bg-card p-4">
+      <div className="rounded-2xl border border-hairline bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">Radar de Gargalos · AI Ops Health Score</h3>
           </div>
-          <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+          <span className="rounded-full bg-accent/15 px-3 py-1 text-xs font-bold text-accent-text">
             Score: {health.score}/100
           </span>
         </div>
         {health.bottlenecks?.length > 0 && (
-          <ul className="mt-2 space-y-1 text-xs text-amber-300">
+          <ul className="mt-2 space-y-1 text-xs text-warning">
             {health.bottlenecks.map((b: string, i: number) => (
               <li key={i}>• {b}</li>
             ))}
@@ -123,7 +123,7 @@ export function MudaOSLabsPanel({
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* 1. War Room */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Swords className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">1. Sala de Guerra Multi-Agente (War Room)</h3>
@@ -133,7 +133,7 @@ export function MudaOSLabsPanel({
               value={warTopic}
               onChange={(e) => setWarTopic(e.target.value)}
               placeholder="Tema da decisão (ex: Lançar plano anual com 20% off)"
-              className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
             <button
               type="button"
@@ -148,7 +148,7 @@ export function MudaOSLabsPanel({
                 setNotice("War Room executada e ata salva no Brain PMARIA.");
                 await load();
               }}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+              className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               Debater
             </button>
@@ -162,7 +162,7 @@ export function MudaOSLabsPanel({
         </div>
 
         {/* 2. Simulador de Decisão */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">2. Simulador de Decisão (Gêmeo Digital)</h3>
@@ -172,7 +172,7 @@ export function MudaOSLabsPanel({
               value={simHypothesis}
               onChange={(e) => setSimHypothesis(e.target.value)}
               placeholder="Hipótese (ex: Contratar 2 SDRs para B2B)"
-              className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
             <button
               type="button"
@@ -187,7 +187,7 @@ export function MudaOSLabsPanel({
                 setNotice("Simulação de 3 cenários gerada.");
                 await load();
               }}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+              className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               Simular
             </button>
@@ -197,7 +197,7 @@ export function MudaOSLabsPanel({
               {sim.scenarios.map((sc: any) => (
                 <div key={sc.label} className="rounded-lg border border-hairline bg-inset p-2 text-[11px]">
                   <div className="font-semibold text-ink">{sc.label}</div>
-                  <div className="text-emerald-400">ROI +{sc.roiPercent}%</div>
+                  <div className="text-success">ROI +{sc.roiPercent}%</div>
                   <div className="text-ink-secondary">R$ {sc.cashImpactBrl}</div>
                 </div>
               ))}
@@ -206,7 +206,7 @@ export function MudaOSLabsPanel({
         </div>
 
         {/* 3. FinOps Automático */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2.5">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Coins className="h-4 w-4 text-accent-text" />
@@ -223,7 +223,7 @@ export function MudaOSLabsPanel({
                 setFinopsFallback(f?.autoFallbackModel ?? "gemini-2.5-flash");
               }}
               aria-label="Selecionar Workspace para FinOps"
-              className="rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+              className="rounded-xl border border-hairline bg-inset px-2.5 py-1 text-xs text-ink outline-none focus:border-focus transition"
             >
               {workspaceOptions.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -238,7 +238,7 @@ export function MudaOSLabsPanel({
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-inset">
             <div
-              className="h-full bg-primary"
+              className="h-full bg-accent transition-all"
               style={{ width: `${Math.min(100, Math.round((finopsRule.spentBrl / (finopsRule.monthlyCapBrl || 1)) * 100))}%` }}
             />
           </div>
@@ -289,21 +289,21 @@ export function MudaOSLabsPanel({
               setNotice("Regra de FinOps atualizada!");
               await load();
             }}
-            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+            className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
           >
             Salvar FinOps
           </button>
         </div>
 
         {/* 4. Aprovação em Duas Chaves */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">4. Aprovação em Duas Chaves (Human-in-the-Loop)</h3>
           </div>
           <div className="space-y-2">
             {(labs.approvals ?? []).slice(0, 3).map((apr: any) => (
-              <div key={apr.id} className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-inset p-2 text-xs">
+              <div key={apr.id} className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-inset p-2.5 text-xs">
                 <div>
                   <div className="font-medium text-ink">{apr.action}</div>
                   <div className="text-[11px] text-ink-secondary">
@@ -322,7 +322,7 @@ export function MudaOSLabsPanel({
                         });
                         await load();
                       }}
-                      className="rounded p-1 text-emerald-400 hover:bg-emerald-500/10"
+                      className="rounded-lg p-1 text-success hover:bg-success/10 transition"
                       title="Aprovar"
                     >
                       <CheckCircle2 className="h-4 w-4" />
@@ -337,7 +337,7 @@ export function MudaOSLabsPanel({
                         });
                         await load();
                       }}
-                      className="rounded p-1 text-rose-400 hover:bg-rose-500/10"
+                      className="rounded-lg p-1 text-danger hover:bg-danger/10 transition"
                       title="Rejeitar"
                     >
                       <XCircle className="h-4 w-4" />
@@ -350,18 +350,20 @@ export function MudaOSLabsPanel({
         </div>
 
         {/* 5. Marketplace de Cápsulas */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Package className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">5. Marketplace de Cápsulas de Empresa (1-Click)</h3>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {packs.map((p: any) => {
               const installed = (labs.installedPacks ?? []).includes(p.id);
               return (
-                <div key={p.id} className="rounded-lg border border-hairline bg-inset p-2.5 text-xs">
-                  <div className="font-semibold text-ink">{p.name}</div>
-                  <div className="mt-0.5 text-[11px] text-ink-secondary">{p.description}</div>
+                <div key={p.id} className="flex flex-col justify-between rounded-xl border border-hairline bg-inset p-3 text-xs">
+                  <div>
+                    <div className="font-semibold text-ink">{p.name}</div>
+                    <div className="mt-1 text-[11px] text-ink-secondary">{p.description}</div>
+                  </div>
                   <button
                     type="button"
                     disabled={installed}
@@ -371,10 +373,14 @@ export function MudaOSLabsPanel({
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ packId: p.id }),
                       });
-                      setNotice(`Cápsula "${p.name}" instalada com times e playbooks!`);
+                      setNotice(`Cápsula "${p.name}" instalada com times, agentes e playbooks!`);
                       await load();
                     }}
-                    className="mt-2 rounded bg-primary/15 px-2 py-1 text-[11px] font-medium text-primary disabled:opacity-50"
+                    className={`mt-2.5 w-fit rounded-xl px-3 py-1.5 text-[11px] font-medium transition ${
+                      installed
+                        ? "border border-success/30 bg-success/15 text-success opacity-80"
+                        : "cursor-pointer bg-accent text-accent-ink hover:opacity-90 active:opacity-80"
+                    }`}
                   >
                     {installed ? "Instalada" : "Instalar Pack"}
                   </button>
@@ -385,7 +391,7 @@ export function MudaOSLabsPanel({
         </div>
 
         {/* 6. Auditor de Alucinação (PMARIA Grounding) */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
           <div className="flex items-center gap-2">
             <SearchCheck className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">6. Auditor de Alucinação (PMARIA Grounding)</h3>
@@ -395,7 +401,7 @@ export function MudaOSLabsPanel({
               value={groundingClaim}
               onChange={(e) => setGroundingClaim(e.target.value)}
               placeholder="Verificar afirmação contra o Brain PMARIA..."
-              className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
             <button
               type="button"
@@ -407,26 +413,26 @@ export function MudaOSLabsPanel({
                 });
                 setGroundingResult(await res.json());
               }}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+              className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               Auditar
             </button>
           </div>
           {groundingResult && (
-            <div className="rounded-lg border border-hairline bg-inset p-2 text-xs">
+            <div className="rounded-xl border border-hairline bg-inset p-2.5 text-xs">
               {groundingResult.grounded ? (
-                <span className="text-emerald-400">
+                <span className="text-success">
                   Comprovado em: {groundingResult.citations.map((c: any) => c.title).join(", ")}
                 </span>
               ) : (
-                <span className="text-amber-300">Sem evidência direta no Brain PMARIA (risco de alucinação).</span>
+                <span className="text-warning">Sem evidência direta no Brain PMARIA (risco de alucinação).</span>
               )}
             </div>
           )}
         </div>
 
         {/* 7. Modo Sombra */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
           <div className="flex items-center gap-2">
             <Bot className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">7. Modo Sombra (Shadow Mode QA)</h3>
@@ -435,20 +441,20 @@ export function MudaOSLabsPanel({
             value={shadowPrompt}
             onChange={(e) => setShadowPrompt(e.target.value)}
             placeholder="Pergunta do cliente"
-            className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
           />
           <div className="grid grid-cols-2 gap-2">
             <input
               value={shadowResp}
               onChange={(e) => setShadowResp(e.target.value)}
               placeholder="Resposta do agente sombra"
-              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
             <input
               value={shadowRef}
               onChange={(e) => setShadowRef(e.target.value)}
               placeholder="Resposta ideal (humana)"
-              className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <button
@@ -466,19 +472,19 @@ export function MudaOSLabsPanel({
               });
               await load();
             }}
-            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+            className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
           >
             Calcular Aderência
           </button>
           {(labs.shadowEvaluations ?? []).slice(0, 1).map((ev: any) => (
-            <div key={ev.id} className="text-xs text-emerald-400">
+            <div key={ev.id} className="text-xs text-success">
               Último score de aderência: <strong>{ev.adherenceScore}%</strong>
             </div>
           ))}
         </div>
 
         {/* 8. LGPD & Esquecimento Programado */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
           <div className="flex items-center gap-2">
             <Eye className="h-4 w-4 text-accent-text" />
             <h3 className="text-sm font-semibold text-ink">8. LGPD &amp; Mascaramento Automático de PII</h3>
@@ -486,7 +492,7 @@ export function MudaOSLabsPanel({
           <input
             value={lgpdInput}
             onChange={(e) => setLgpdInput(e.target.value)}
-            className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
           />
           <button
             type="button"
@@ -499,16 +505,16 @@ export function MudaOSLabsPanel({
               const d = await res.json();
               setLgpdMasked(d.masked ?? "");
             }}
-            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+            className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
           >
             Testar Mascaramento LGPD
           </button>
-          {lgpdMasked && <div className="rounded-lg bg-inset p-2 text-xs text-ink-secondary">{lgpdMasked}</div>}
+          {lgpdMasked && <div className="rounded-xl bg-inset p-2.5 text-xs text-ink-secondary">{lgpdMasked}</div>}
         </div>
       </div>
 
       {/* 10. Direct-to-CEO */}
-      <div className="rounded-2xl border border-hairline bg-card p-4 space-y-2">
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-accent-text" />
           <h3 className="text-sm font-semibold text-ink">10. Direct-to-CEO (Resumo Executivo &amp; Aprovação via WhatsApp)</h3>
@@ -517,7 +523,7 @@ export function MudaOSLabsPanel({
           <select
             value={ceoProvider}
             onChange={(e) => setCeoProvider(e.target.value as "none" | "evolution" | "cloud_api")}
-            className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            className="rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
           >
             <option value="none">Gateway: Preview Local</option>
             <option value="evolution">Evolution API</option>
@@ -527,12 +533,12 @@ export function MudaOSLabsPanel({
             value={ceoDest}
             onChange={(e) => setCeoDest(e.target.value)}
             placeholder="WhatsApp do CEO (ex: 5511999999999)"
-            className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
           />
           <input
             value={ceoTime}
             onChange={(e) => setCeoTime(e.target.value)}
-            className="w-24 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+            className="w-24 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
           />
           <button
             type="button"
@@ -558,7 +564,7 @@ export function MudaOSLabsPanel({
               setNotice(d.reason ?? "Configuração Direct-to-CEO salva!");
               await load();
             }}
-            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+            className="cursor-pointer rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
           >
             Salvar &amp; Enviar Teste
           </button>

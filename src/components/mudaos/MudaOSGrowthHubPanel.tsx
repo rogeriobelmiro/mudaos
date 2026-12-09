@@ -343,12 +343,12 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
   return (
     <div className="space-y-5">
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-success/30 bg-success/15 px-4 py-2.5 text-xs text-success">
           {notice}
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+        <div className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-xs text-danger">
           {error}
         </div>
       )}
@@ -372,10 +372,10 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                 setError(null);
                 setNotice(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                 section === item.id
-                  ? "border-accent-border bg-raised text-accent-text"
-                  : "border-hairline bg-card text-ink-secondary hover:text-ink"
+                  ? "border-accent-border bg-accent text-accent-ink shadow-sm"
+                  : "border-hairline bg-card text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -388,20 +388,20 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
       {/* 1. Campanhas IA */}
       {section === "campaigns" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={handleCreateCampaign} className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <form onSubmit={handleCreateCampaign} className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">Disparo Personalizado por IA (WhatsApp / E-mail)</h3>
             <div className="grid grid-cols-3 gap-2">
               <input
                 value={campName}
                 onChange={(e) => setCampName(e.target.value)}
                 placeholder="Nome da campanha"
-                className="col-span-2 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+                className="col-span-2 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                 required
               />
               <select
                 value={campChannel}
                 onChange={(e) => setCampChannel(e.target.value as "whatsapp" | "email")}
-                className="rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink"
+                className="rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
               >
                 <option value="whatsapp">WhatsApp</option>
                 <option value="email">E-mail</option>
@@ -415,7 +415,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                 rows={3}
                 value={campPrompt}
                 onChange={(e) => setCampPrompt(e.target.value)}
-                className="w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink"
+                className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
               />
             </div>
             <div>
@@ -426,18 +426,18 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                 rows={4}
                 value={campRecipientsRaw}
                 onChange={(e) => setCampRecipientsRaw(e.target.value)}
-                className="w-full rounded-lg border border-hairline bg-inset px-3 py-2 font-mono text-[11px] text-ink"
+                className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 font-mono text-[11px] text-ink outline-none focus:border-focus transition"
               />
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
+              className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               Gerar Prévia Personalizada
             </button>
           </form>
 
-          <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">Campanhas Criadas ({campaigns.length})</h3>
             {campaigns.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-inset p-4 text-xs text-ink-secondary">
@@ -458,13 +458,13 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                         <button
                           type="button"
                           onClick={() => void handleSendCampaign(camp.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                         >
                           <Send className="h-3 w-3" />
                           Disparar
                         </button>
                       ) : (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+                        <span className="rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-[10px] font-medium text-success">
                           Enviada
                         </span>
                       )}
@@ -490,16 +490,16 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
       {/* 2. Reuniões & Atas */}
       {section === "meetings" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={handleCreateMeeting} className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <form onSubmit={handleCreateMeeting} className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">Transcrição &amp; Ata Automática</h3>
               <button
                 type="button"
                 onClick={toggleDictation}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-medium transition ${
                   recording
-                    ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse"
-                    : "bg-inset text-ink border border-hairline"
+                    ? "bg-danger/20 text-danger border border-danger/40 animate-pulse"
+                    : "bg-inset text-ink border border-hairline hover:bg-ink/[0.06]"
                 }`}
               >
                 {recording ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -510,33 +510,33 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
               value={mtgTitle}
               onChange={(e) => setMtgTitle(e.target.value)}
               placeholder="Título da reunião (ex: Alinhamento Semanal Growth)"
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
               required
             />
             <input
               value={mtgParticipants}
               onChange={(e) => setMtgParticipants(e.target.value)}
               placeholder="Participantes separados por vírgula"
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             />
             <textarea
               rows={6}
               value={mtgTranscript}
               onChange={(e) => setMtgTranscript(e.target.value)}
               placeholder="Grave por voz ou cole aqui a transcrição completa da reunião..."
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
               required
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               <FileText className="h-3.5 w-3.5" />
               Gerar Ata &amp; Salvar no PMARIA
             </button>
           </form>
 
-          <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">Atas Geradas ({meetings.length})</h3>
             {meetings.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-inset p-4 text-xs text-ink-secondary">
@@ -575,7 +575,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
             const conn = connectors[item.id];
             const isConnecting = connectingId === item.id;
             return (
-              <div key={item.id} className="rounded-2xl border border-hairline bg-card p-4 space-y-2.5">
+              <div key={item.id} className="rounded-2xl border border-hairline bg-card p-5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-sm font-semibold text-ink">{item.name}</div>
@@ -584,7 +584,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                     </div>
                   </div>
                   {conn?.connected && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-[10px] font-medium text-success">
                       <CheckCircle2 className="h-3 w-3" />
                       Conectado
                     </span>
@@ -598,7 +598,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                     <button
                       type="button"
                       onClick={() => void handleDisconnect(item.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] text-danger transition hover:opacity-90"
                     >
                       <Unplug className="h-3 w-3" />
                       Desconectar
@@ -610,27 +610,27 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                       value={connLabel}
                       onChange={(e) => setConnLabel(e.target.value)}
                       placeholder="Nome/E-mail da conta"
-                      className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+                      className="w-full rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                     />
                     <input
                       type="password"
                       value={connSecret}
                       onChange={(e) => setConnSecret(e.target.value)}
                       placeholder="Token OAuth / API Key (vai para o Cofre AES-256)"
-                      className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
+                      className="w-full rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                     />
                     <div className="flex gap-1.5">
                       <button
                         type="button"
                         onClick={() => void handleConnect(item.id)}
-                        className="rounded-lg bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground"
+                        className="cursor-pointer rounded-xl bg-accent px-3 py-1.5 text-[11px] font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                       >
                         Salvar Conexão
                       </button>
                       <button
                         type="button"
                         onClick={() => setConnectingId(null)}
-                        className="rounded-lg border border-hairline bg-inset px-2.5 py-1 text-[11px] text-ink-secondary"
+                        className="cursor-pointer rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary hover:bg-ink/[0.06] transition"
                       >
                         Cancelar
                       </button>
@@ -644,7 +644,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                       setConnLabel("");
                       setConnSecret("");
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] transition"
                   >
                     <Plug className="h-3.5 w-3.5" />
                     Conectar em 1-Clique
@@ -659,12 +659,12 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
       {/* 4. MudaOS Studio */}
       {section === "studio" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={handleStudioGenerate} className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <form onSubmit={handleStudioGenerate} className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">MudaOS Studio · Gerador de Templates</h3>
             <select
               value={studioType}
               onChange={(e) => setStudioType(e.target.value as StudioTemplateType)}
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
             >
               <option value="landing_page">Site / Landing Page HTML</option>
               <option value="web_app">Blueprint de App React + TypeScript</option>
@@ -675,7 +675,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
               value={studioTitle}
               onChange={(e) => setStudioTitle(e.target.value)}
               placeholder="Título do projeto/documento"
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
               required
             />
             <textarea
@@ -683,7 +683,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
               value={studioPrompt}
               onChange={(e) => setStudioPrompt(e.target.value)}
               placeholder="Descreva o público-alvo, objetivo, ofertas ou colunas desejadas..."
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
               required
             />
             <label className="flex items-center gap-2 text-xs text-ink-secondary">
@@ -696,13 +696,13 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
             </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
+              className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               Gerar Artefato
             </button>
           </form>
 
-          <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">Artefatos Gerados ({artifacts.length})</h3>
             {artifacts.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-inset p-4 text-xs text-ink-secondary">
@@ -721,7 +721,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                             void navigator.clipboard?.writeText(art.outputContent);
                             setNotice("Código/documento copiado!");
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-card px-2 py-1 text-[11px] text-ink"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-hairline bg-card px-2.5 py-1 text-[11px] text-ink hover:bg-ink/[0.06] transition"
                         >
                           <Copy className="h-3 w-3" />
                           Copiar
@@ -729,7 +729,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                         <button
                           type="button"
                           onClick={() => handleDownloadArtifact(art)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                         >
                           <Download className="h-3 w-3" />
                           Baixar
@@ -769,7 +769,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
             <button
               type="button"
               onClick={() => void handleRegisterBiometric()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
             >
               <Fingerprint className="h-3.5 w-3.5" />
               Registrar Biometria deste Dispositivo
@@ -779,7 +779,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                 {passkeys.map((pk) => (
                   <div
                     key={pk.credentialId}
-                    className="flex items-center justify-between rounded-lg border border-hairline bg-inset px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border border-hairline bg-inset px-3 py-2 text-xs"
                   >
                     <div>
                       <div className="font-medium text-ink">{pk.deviceLabel}</div>
@@ -796,7 +796,7 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                         setNotice("Passkey removida.");
                         await loadHub();
                       }}
-                      className="text-[11px] text-rose-300 hover:underline"
+                      className="cursor-pointer text-[11px] text-danger hover:underline"
                     >
                       Remover
                     </button>

@@ -8,6 +8,7 @@ import {
   Send,
   Sparkles,
   UserCheck,
+  X,
   XCircle,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
@@ -63,10 +64,17 @@ const DEPT_LABELS: Record<OmniDepartment, string> = {
 };
 
 const STATUS_BADGE: Record<OmniStatus, { label: string; cls: string }> = {
-  bot: { label: "Atendente IA", cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  human: { label: "Humano no Controle", cls: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
-  resolved: { label: "Resolvido", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+  bot: { label: "Atendente IA", cls: "bg-accent/15 text-accent-text border-accent-border" },
+  human: { label: "Humano no Controle", cls: "bg-warning/15 text-warning border-warning/30" },
+  resolved: { label: "Resolvido", cls: "bg-success/15 text-success border-success/30" },
 };
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
+}
 
 export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [conversations, setConversations] = useState<OmniConversation[]>([]);
@@ -74,6 +82,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [selectedId, setSelectedId] = useState<string>("");
   const [channelFilter, setChannelFilter] = useState<OmniChannel | "todos">("todos");
   const [quickFilter, setQuickFilter] = useState<"all" | "unread" | "mentions">("all");
+  const [showNewForm, setShowNewForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -130,6 +139,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
       setNewName("");
       setNewContact("");
       setNewMsg("");
+      setShowNewForm(false);
       setNotice("Atendimento criado e roteado automaticamente pela Recepcionista IA.");
       await loadHub();
       if (d.conversation?.id) setSelectedId(d.conversation.id);
@@ -211,22 +221,76 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   return (
     <div className="space-y-5">
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-success/30 bg-success/15 px-4 py-2.5 text-xs text-success">
           {notice}
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* Coluna Esquerda: Lista de Conversas + Simulador de Entrada */}
+        {/* Coluna Esquerda: Inbox Omnichannel */}
         <div className="space-y-4 lg:col-span-4">
-          <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Headset className="h-4 w-4 text-accent-text" />
                 <h3 className="text-sm font-semibold text-ink">CRM Omnichannel</h3>
               </div>
-              <span className="text-[11px] text-ink-secondary">{filteredConversations.length} chats</span>
+              <button
+                type="button"
+                onClick={() => setShowNewForm((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+              >
+                {showNewForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                {showNewForm ? "Fechar" : "Novo"}
+              </button>
             </div>
+
+            {showNewForm && (
+              <form
+                onSubmit={handleCreateConversation}
+                className="rounded-xl border border-hairline bg-inset p-3 space-y-2.5"
+              >
+                <div className="text-xs font-semibold text-ink">Novo Atendimento / Simular Recepção</div>
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Nome do cliente"
+                  className="w-full rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  required
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={newContact}
+                    onChange={(e) => setNewContact(e.target.value)}
+                    placeholder="+55 11 99999-0000"
+                    className="rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  />
+                  <select
+                    value={newChannel}
+                    onChange={(e) => setNewChannel(e.target.value as OmniChannel)}
+                    className="rounded-xl border border-hairline bg-card px-2 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  >
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="webchat">Webchat</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  value={newMsg}
+                  onChange={(e) => setNewMsg(e.target.value)}
+                  placeholder="Mensagem inicial (a Recepcionista IA faz a triagem automática)..."
+                  className="w-full rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="w-full cursor-pointer rounded-xl bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+                >
+                  Receber &amp; Rotear Automaticamente
+                </button>
+              </form>
+            )}
 
             <div className="flex flex-wrap gap-1">
               {(["todos", "whatsapp", "instagram", "webchat"] as const).map((ch) => (
@@ -234,10 +298,10 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   key={ch}
                   type="button"
                   onClick={() => setChannelFilter(ch)}
-                  className={`rounded-lg px-2 py-1 text-[11px] transition ${
+                  className={`rounded-xl px-2.5 py-1 text-[11px] font-medium transition ${
                     channelFilter === ch
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-inset text-ink-secondary hover:text-ink"
+                      ? "bg-accent text-accent-ink"
+                      : "bg-inset text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
                   {ch === "todos" ? "Todos" : CHANNEL_LABELS[ch]}
@@ -255,10 +319,10 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   key={qf.id}
                   type="button"
                   onClick={() => setQuickFilter(qf.id)}
-                  className={`rounded-lg px-2 py-0.5 text-[10px] border transition ${
+                  className={`rounded-xl px-2.5 py-0.5 text-[10px] border transition ${
                     quickFilter === qf.id
-                      ? "border-accent-border bg-raised text-accent-text"
-                      : "border-hairline bg-inset text-ink-secondary"
+                      ? "border-accent-border bg-raised text-accent-text font-medium"
+                      : "border-hairline bg-inset text-ink-secondary hover:bg-ink/[0.06]"
                   }`}
                 >
                   {qf.label}
@@ -266,11 +330,11 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
               ))}
             </div>
 
-            <div className="max-h-72 space-y-2 overflow-y-auto">
+            <div className="max-h-[420px] space-y-2 overflow-y-auto pr-0.5">
               {loading && conversations.length === 0 ? (
                 <div className="text-xs text-ink-secondary">Carregando atendimentos...</div>
               ) : filteredConversations.length === 0 ? (
-                <div className="rounded-xl border border-hairline bg-inset p-3 text-xs text-ink-secondary">
+                <div className="rounded-xl border border-hairline bg-inset p-4 text-center text-xs text-ink-secondary">
                   Nenhuma conversa neste filtro.
                 </div>
               ) : (
@@ -282,28 +346,35 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                       key={conv.id}
                       type="button"
                       onClick={() => setSelectedId(conv.id)}
-                      className={`w-full rounded-xl border p-2.5 text-left transition ${
+                      className={`w-full rounded-xl border p-3 text-left transition ${
                         active
                           ? "border-accent-border bg-raised"
-                          : "border-hairline bg-inset hover:bg-ink/[0.04]"
+                          : "border-hairline bg-inset hover:bg-ink/[0.06]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-ink">{conv.customerName}</span>
-                        {conv.unreadCount > 0 && (
-                          <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
-                            {conv.unreadCount}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-                        <span className="rounded bg-card px-1.5 py-0.5 text-ink-secondary">
-                          {CHANNEL_LABELS[conv.channel]}
-                        </span>
-                        <span className="rounded bg-card px-1.5 py-0.5 text-ink-secondary">
-                          {DEPT_LABELS[conv.department]}
-                        </span>
-                        <span className={`rounded border px-1.5 py-0.5 ${badge.cls}`}>{badge.label}</span>
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent-text">
+                          {getInitials(conv.customerName)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-ink">{conv.customerName}</span>
+                            {conv.unreadCount > 0 && (
+                              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink">
+                                {conv.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+                            <span className="rounded-md bg-card px-1.5 py-0.5 text-ink-secondary">
+                              {CHANNEL_LABELS[conv.channel]}
+                            </span>
+                            <span className="rounded-md bg-card px-1.5 py-0.5 text-ink-secondary">
+                              {DEPT_LABELS[conv.department]}
+                            </span>
+                            <span className={`rounded-md border px-1.5 py-0.5 ${badge.cls}`}>{badge.label}</span>
+                          </div>
+                        </div>
                       </div>
                     </button>
                   );
@@ -311,83 +382,43 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
               )}
             </div>
           </div>
-
-          <form onSubmit={handleCreateConversation} className="rounded-2xl border border-hairline bg-card p-4 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Plus className="h-3.5 w-3.5 text-accent-text" />
-              Novo Atendimento / Simular Recepção
-            </div>
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nome do cliente"
-              className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink"
-              required
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={newContact}
-                onChange={(e) => setNewContact(e.target.value)}
-                placeholder="+55 11 99999-0000"
-                className="rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink"
-              />
-              <select
-                value={newChannel}
-                onChange={(e) => setNewChannel(e.target.value as OmniChannel)}
-                className="rounded-lg border border-hairline bg-inset px-2 py-1.5 text-xs text-ink"
-              >
-                <option value="whatsapp">WhatsApp</option>
-                <option value="instagram">Instagram</option>
-                <option value="webchat">Webchat</option>
-              </select>
-            </div>
-            <textarea
-              rows={2}
-              value={newMsg}
-              onChange={(e) => setNewMsg(e.target.value)}
-              placeholder="Mensagem inicial (a Recepcionista IA faz a triagem automática)..."
-              className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink"
-              required
-            />
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
-            >
-              Receber &amp; Rotear Automaticamente
-            </button>
-          </form>
         </div>
 
         {/* Coluna Direita: Chat ao Vivo + Handover */}
-        <div className="rounded-2xl border border-hairline bg-card p-4 flex flex-col justify-between space-y-3 lg:col-span-8">
+        <div className="rounded-2xl border border-hairline bg-card p-5 flex flex-col justify-between space-y-3 lg:col-span-8">
           {!selected ? (
-            <div className="p-6 text-center text-xs text-ink-secondary">
-              Selecione uma conversa ao lado para iniciar o atendimento.
+            <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-ink-secondary">
+              Selecione uma conversa ao lado ou clique em &ldquo;+ Novo&rdquo; para iniciar um atendimento.
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-semibold text-ink">{selected.customerName}</h4>
-                    <span className="text-[11px] text-ink-secondary">{selected.customerContact}</span>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent-text">
+                    {getInitials(selected.customerName)}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                    <select
-                      value={selected.department}
-                      onChange={(e) => void handleDepartmentChange(e.target.value as OmniDepartment)}
-                      aria-label="Setor do atendimento"
-                      className="rounded-lg border border-hairline bg-inset px-2 py-0.5 text-[11px] text-ink"
-                    >
-                      {Object.entries(DEPT_LABELS).map(([k, lbl]) => (
-                        <option key={k} value={k}>
-                          Setor: {lbl}
-                        </option>
-                      ))}
-                    </select>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${STATUS_BADGE[selected.status].cls}`}>
-                      {STATUS_BADGE[selected.status].label}
-                    </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-sm font-semibold text-ink">{selected.customerName}</h4>
+                      <span className="text-[11px] text-ink-secondary">{selected.customerContact}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                      <select
+                        value={selected.department}
+                        onChange={(e) => void handleDepartmentChange(e.target.value as OmniDepartment)}
+                        aria-label="Setor do atendimento"
+                        className="rounded-xl border border-hairline bg-inset px-2 py-0.5 text-[11px] text-ink outline-none focus:border-focus transition"
+                      >
+                        {Object.entries(DEPT_LABELS).map(([k, lbl]) => (
+                          <option key={k} value={k}>
+                            Setor: {lbl}
+                          </option>
+                        ))}
+                      </select>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] ${STATUS_BADGE[selected.status].cls}`}>
+                        {STATUS_BADGE[selected.status].label}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -395,7 +426,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   <button
                     type="button"
                     onClick={() => void handleStatusChange("human")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-warning/30 bg-warning/15 px-2.5 py-1.5 text-[11px] font-medium text-warning transition hover:opacity-90"
                   >
                     <UserCheck className="h-3.5 w-3.5" />
                     Assumir (Humano)
@@ -403,7 +434,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   <button
                     type="button"
                     onClick={() => void handleStatusChange("bot")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] text-sky-200"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-accent-border bg-accent/15 px-2.5 py-1.5 text-[11px] text-accent-text transition hover:opacity-90"
                   >
                     <Bot className="h-3.5 w-3.5" />
                     Devolver ao Bot
@@ -411,7 +442,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   <button
                     type="button"
                     onClick={() => void handleStatusChange("resolved")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] text-emerald-200"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-success/30 bg-success/15 px-2.5 py-1.5 text-[11px] text-success transition hover:opacity-90"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Resolver
@@ -419,7 +450,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                   <button
                     type="button"
                     onClick={() => void handleEvaluateLearning()}
-                    className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/15 px-2.5 py-1 text-[11px] font-medium text-primary"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-accent-border bg-accent/10 px-2.5 py-1.5 text-[11px] font-medium text-accent-text transition hover:bg-accent/20"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Avaliar Auto-Learning
@@ -427,21 +458,21 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                 </div>
               </div>
 
-              <div className="max-h-80 space-y-2.5 overflow-y-auto rounded-xl border border-hairline bg-inset p-3">
+              <div className="max-h-96 min-h-[260px] space-y-2.5 overflow-y-auto rounded-xl border border-hairline bg-inset p-3.5">
                 {selected.messages.map((msg) => {
                   const isLead = msg.senderRole === "lead";
                   return (
                     <div key={msg.id} className={`flex flex-col ${isLead ? "items-start" : "items-end"}`}>
                       <div
-                        className={`max-w-[82%] rounded-xl border px-3 py-2 text-xs ${
+                        className={`max-w-[82%] rounded-2xl border px-3.5 py-2.5 text-xs ${
                           isLead
                             ? "border-hairline bg-card text-ink"
                             : msg.senderRole === "human"
-                              ? "border-amber-500/35 bg-amber-500/10 text-ink"
-                              : "border-primary/35 bg-primary/10 text-ink"
+                              ? "border-warning/30 bg-warning/15 text-ink"
+                              : "border-accent-border bg-accent/15 text-ink"
                         }`}
                       >
-                        <div className="mb-0.5 flex items-center gap-2 text-[10px] text-ink-secondary">
+                        <div className="mb-1 flex items-center gap-2 text-[10px] text-ink-secondary">
                           <span className="font-semibold text-ink">{msg.senderName}</span>
                           <span>
                             {new Date(msg.createdAt).toLocaleTimeString("pt-BR", {
@@ -450,7 +481,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                             })}
                           </span>
                         </div>
-                        <p className="whitespace-pre-wrap">{msg.text}</p>
+                        <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
                       </div>
                     </div>
                   );
@@ -468,12 +499,12 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                     }
                   }}
                   placeholder="Responder ao cliente como atendente humano (assume o chat automaticamente)..."
-                  className="flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
+                  className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
                 />
                 <button
                   type="button"
                   onClick={() => void handleSendReply()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                 >
                   <Send className="h-3.5 w-3.5" />
                   Enviar
@@ -485,7 +516,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
       </div>
 
       {/* Auto-Learning */}
-      <div className="rounded-2xl border border-hairline bg-card p-4 space-y-3">
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-accent-text" />
           <h3 className="text-sm font-semibold text-ink">
@@ -493,13 +524,13 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
           </h3>
         </div>
         {suggestions.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-inset p-3 text-xs text-ink-secondary">
+          <div className="rounded-xl border border-hairline bg-inset p-4 text-xs text-ink-secondary">
             Clique em &ldquo;Avaliar Auto-Learning&rdquo; em qualquer conversa acima para detectar lacunas e gerar melhorias de instrução.
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {suggestions.map((sug) => (
-              <div key={sug.id} className="rounded-xl border border-hairline bg-inset p-3 space-y-2 text-xs">
+              <div key={sug.id} className="rounded-xl border border-hairline bg-inset p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-ink">Setor: {DEPT_LABELS[sug.department]}</span>
                   <span className="rounded-full border border-hairline bg-card px-2 py-0.5 text-[10px] text-ink-secondary">
@@ -513,15 +544,15 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                 <div className="text-ink-secondary">
                   <strong className="text-ink">Lacuna:</strong> {sug.gapDetected}
                 </div>
-                <div className="rounded-lg border border-primary/25 bg-primary/5 p-2 text-ink">
+                <div className="rounded-xl border border-accent-border bg-accent/10 p-2.5 text-ink">
                   <strong>Regra sugerida:</strong> {sug.suggestedRule}
                 </div>
                 {sug.status === "pending" && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => void handleSuggestionAction(sug.id, "applied")}
-                      className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                     >
                       <CheckCircle2 className="h-3 w-3" />
                       Aplicar no PMARIA
@@ -529,7 +560,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
                     <button
                       type="button"
                       onClick={() => void handleSuggestionAction(sug.id, "dismissed")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-card px-2.5 py-1 text-[11px] text-ink-secondary"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-hairline bg-card px-3 py-1.5 text-[11px] text-ink-secondary hover:bg-ink/[0.06] transition"
                     >
                       <XCircle className="h-3 w-3" />
                       Descartar

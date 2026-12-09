@@ -1283,7 +1283,7 @@ export function MudaOSPanel({
         </div>
       </div>
 
-            <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-panel px-5 py-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-hairline bg-panel px-5 py-2.5">
               {[
                 { id: "pmaria" as const, label: "Brain PMARIA", icon: Database },
                 { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
@@ -1308,18 +1308,18 @@ export function MudaOSPanel({
                       setError(null);
                       setNotice(null);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                       isSupportCalling
-                        ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/60 animate-pulse"
+                        ? "bg-warning/20 text-warning ring-1 ring-warning/60 animate-pulse"
                         : tab === item.id
-                          ? "bg-raised text-accent-text ring-1 ring-accent-border"
+                          ? "bg-accent text-accent-ink shadow-sm"
                           : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
                     {item.label}
                     {isSupportCalling && (
-                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-amber-400" />
+                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-warning" />
                     )}
                   </button>
                 );
@@ -2663,8 +2663,8 @@ export function MudaOSPanel({
                 />
               )}
               {callingSupportTicket && tab !== "support" && (
-                <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-amber-500/50 bg-card p-4 shadow-2xl space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-warning/50 bg-card p-4 shadow-2xl space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-warning">
                     <LifeBuoy className="h-4 w-4 animate-bounce" />
                     Suporte Técnico chamando você!
                   </div>
@@ -2678,7 +2678,7 @@ export function MudaOSPanel({
                       onClick={() => {
                         setTab("support");
                       }}
-                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                      className="cursor-pointer rounded-xl bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90"
                     >
                       Abrir Chat do Suporte
                     </button>
@@ -2692,7 +2692,7 @@ export function MudaOSPanel({
                         });
                         setCallingSupportTicket(null);
                       }}
-                      className="rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
+                      className="cursor-pointer rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink-secondary hover:text-ink transition"
                     >
                       Dispensar
                     </button>

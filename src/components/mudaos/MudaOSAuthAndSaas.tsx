@@ -127,18 +127,18 @@ export function MudaOSAuthScreen({
 
   return (
     <div className="flex min-h-[75vh] items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-hairline bg-card p-6 shadow-xl">
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent-text">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-foreground">MudaOS SaaS</h2>
-            <p className="text-xs text-muted-foreground">Acesso seguro com criptografia e verificação</p>
+            <h2 className="text-lg font-semibold text-ink">MudaOS SaaS</h2>
+            <p className="text-xs text-ink-secondary">Acesso seguro com criptografia e verificação</p>
           </div>
         </div>
 
-        <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-muted/40 p-1">
+        <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-hairline bg-inset p-1">
           <button
             type="button"
             onClick={() => {
@@ -146,7 +146,7 @@ export function MudaOSAuthScreen({
               setError(null);
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
-              mode === "login" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              mode === "login" ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink"
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" />
@@ -159,7 +159,7 @@ export function MudaOSAuthScreen({
               setError(null);
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
-              mode === "register" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              mode === "register" ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink"
             }`}
           >
             <UserPlus className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export function MudaOSAuthScreen({
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="mb-4 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
             {error}
           </div>
         )}
@@ -177,34 +177,34 @@ export function MudaOSAuthScreen({
           {mode === "register" && (
             <>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome da Empresa</label>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">Nome da Empresa</label>
                 <input
                   type="text"
                   required
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Ex: Acme Tecnologia Ltda"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-sm text-ink outline-none focus:border-focus transition"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Seu Nome</label>
+                  <label className="mb-1 block text-xs font-medium text-ink-secondary">Seu Nome</label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Nome completo"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-sm text-ink outline-none focus:border-focus transition"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Plano</label>
+                  <label className="mb-1 block text-xs font-medium text-ink-secondary">Plano</label>
                   <select
                     value={plan}
                     onChange={(e) => setPlan(e.target.value as "Starter" | "Pro" | "Enterprise")}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-sm text-ink outline-none focus:border-focus transition"
                   >
                     <option value="Starter">Starter</option>
                     <option value="Pro">Pro</option>
@@ -216,19 +216,19 @@ export function MudaOSAuthScreen({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail</label>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">E-mail</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="voce@empresa.com.br"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-sm text-ink outline-none focus:border-focus transition"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Senha</label>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">Senha</label>
             <input
               type="password"
               required
@@ -236,17 +236,17 @@ export function MudaOSAuthScreen({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-sm text-ink outline-none focus:border-focus transition"
             />
           </div>
 
-          <div className="rounded-xl border border-border bg-muted/20 p-3">
+          <div className="rounded-xl border border-hairline bg-inset p-3">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-foreground">Verificação de Segurança: {captchaQuestion}</span>
+              <span className="text-xs font-medium text-ink">Verificação de Segurança: {captchaQuestion}</span>
               <button
                 type="button"
                 onClick={() => void loadCaptcha()}
-                className="text-xs text-muted-foreground hover:text-foreground"
+                className="text-xs text-ink-secondary hover:text-ink transition"
                 title="Gerar nova soma"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -258,14 +258,14 @@ export function MudaOSAuthScreen({
               value={captchaAnswer}
               onChange={(e) => setCaptchaAnswer(e.target.value)}
               placeholder="Digite o resultado da soma"
-              className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+              className="w-full rounded-xl border border-hairline bg-card px-3 py-1.5 text-sm text-ink outline-none focus:border-focus transition"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+            className="w-full cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 active:opacity-80 disabled:opacity-50"
           >
             {loading ? "Processando..." : mode === "login" ? "Entrar no MudaOS" : "Criar Conta e Iniciar Trial"}
           </button>
@@ -397,29 +397,29 @@ export function MudaOSSaasSettingsPanel() {
   };
 
   if (loading) {
-    return <div className="p-6 text-sm text-muted-foreground">Carregando painel Super-Admin...</div>;
+    return <div className="p-6 text-sm text-ink-secondary">Carregando painel Super-Admin...</div>;
   }
 
   return (
     <div className="space-y-6">
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+        <div className="rounded-xl border border-success/30 bg-success/15 px-4 py-2.5 text-xs text-success">
           {notice}
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
+        <div className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-xs text-danger">
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSaveConfig} className="rounded-2xl border border-border bg-card p-5 space-y-4">
+      <form onSubmit={handleSaveConfig} className="rounded-2xl border border-hairline bg-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Integração Hotmart & Planos SaaS</h3>
+            <CreditCard className="h-4 w-4 text-accent-text" />
+            <h3 className="text-sm font-semibold text-ink">Integração Hotmart &amp; Planos SaaS</h3>
           </div>
-          <label className="flex items-center gap-2 text-xs text-foreground">
+          <label className="flex items-center gap-2 text-xs text-ink">
             <input
               type="checkbox"
               checked={hotmartEnabled}
@@ -431,7 +431,7 @@ export function MudaOSSaasSettingsPanel() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">
+            <label className="mb-1 block text-xs text-ink-secondary">
               Hottok (Token Webhook) {overview?.config.hotmartHottokConfigured ? `• Atual: ${overview.config.hotmartHottokMasked}` : ""}
             </label>
             <input
@@ -439,91 +439,91 @@ export function MudaOSSaasSettingsPanel() {
               value={hotmartHottok}
               onChange={(e) => setHotmartHottok(e.target.value)}
               placeholder="Cole o Hottok da Hotmart para alterar"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">ID do Produto Hotmart</label>
+            <label className="mb-1 block text-xs text-ink-secondary">ID do Produto Hotmart</label>
             <input
               type="text"
               value={hotmartProductId}
               onChange={(e) => setHotmartProductId(e.target.value)}
               placeholder="Ex: 4123456"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">URL de Checkout Hotmart</label>
+            <label className="mb-1 block text-xs text-ink-secondary">URL de Checkout Hotmart</label>
             <input
               type="url"
               value={hotmartCheckoutUrl}
               onChange={(e) => setHotmartCheckoutUrl(e.target.value)}
               placeholder="https://pay.hotmart.com/..."
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Endpoint Webhook (copie na Hotmart)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">Endpoint Webhook (copie na Hotmart)</label>
             <input
               type="text"
               readOnly
               value={`${typeof window !== "undefined" ? window.location.origin : ""}/api/mudaos/webhooks/hotmart`}
-              className="w-full rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink-secondary"
             />
           </div>
         </div>
 
         <div className="grid gap-3 md:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Dias de Trial</label>
+            <label className="mb-1 block text-xs text-ink-secondary">Dias de Trial</label>
             <input
               type="number"
               min={1}
               max={90}
               value={trialDays}
               onChange={(e) => setTrialDays(Number(e.target.value))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Starter (R$/mês)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">Starter (R$/mês)</label>
             <input
               type="number"
               value={priceStarter}
               onChange={(e) => setPriceStarter(Number(e.target.value))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Pro (R$/mês)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">Pro (R$/mês)</label>
             <input
               type="number"
               value={pricePro}
               onChange={(e) => setPricePro(Number(e.target.value))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Enterprise (R$/mês)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">Enterprise (R$/mês)</label>
             <input
               type="number"
               value={priceEnterprise}
               onChange={(e) => setPriceEnterprise(Number(e.target.value))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+              className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
             />
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 border-t border-border pt-3">
+        <div className="grid gap-3 md:grid-cols-2 border-t border-hairline pt-3">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">URL do Servidor 24h (Cloud / Produção)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">URL do Servidor 24h (Cloud / Produção)</label>
             <div className="flex gap-2">
               <input
                 type="url"
                 value={cloudServerUrl}
                 onChange={(e) => setCloudServerUrl(e.target.value)}
                 placeholder="https://api.seudominio.com.br"
-                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
               />
               <button
                 type="button"
@@ -541,21 +541,21 @@ export function MudaOSSaasSettingsPanel() {
                     d.ok ? `Servidor 24h online (${d.latencyMs}ms)` : `Servidor 24h offline: ${d.error ?? d.status}`,
                   );
                 }}
-                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground hover:bg-muted"
+                className="rounded-xl border border-hairline bg-control px-3 py-2 text-xs text-ink hover:bg-ink/[0.06] transition"
               >
                 Testar
               </button>
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">URL do Agente Local (Desktop / MausBot)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">URL do Agente Local (Desktop / MausBot)</label>
             <div className="flex gap-2">
               <input
                 type="url"
                 value={localAgentUrl}
                 onChange={(e) => setLocalAgentUrl(e.target.value)}
                 placeholder="http://localhost:8799"
-                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
               />
               <button
                 type="button"
@@ -573,30 +573,30 @@ export function MudaOSSaasSettingsPanel() {
                     d.ok ? `Agente Local online (${d.latencyMs}ms)` : `Agente Local offline: ${d.error ?? d.status}`,
                   );
                 }}
-                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground hover:bg-muted"
+                className="rounded-xl border border-hairline bg-control px-3 py-2 text-xs text-ink hover:bg-ink/[0.06] transition"
               >
                 Testar
               </button>
             </div>
           </div>
         </div>
-        {serverTestMsg && <div className="text-xs text-muted-foreground">{serverTestMsg}</div>}
+        {serverTestMsg && <div className="text-xs text-ink-secondary">{serverTestMsg}</div>}
 
         <div className="flex justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80 disabled:opacity-50"
           >
             {saving ? "Salvando..." : "Salvar Configurações SaaS"}
           </button>
         </div>
       </form>
 
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
         <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-primary" />
-          <h3 className="text-sm font-semibold text-foreground">
+          <Building2 className="h-4 w-4 text-accent-text" />
+          <h3 className="text-sm font-semibold text-ink">
             Gestão de Assinaturas ({overview?.subscriptions.length ?? 0} empresas)
           </h3>
         </div>
@@ -604,11 +604,11 @@ export function MudaOSSaasSettingsPanel() {
           {(overview?.subscriptions ?? []).map((sub) => (
             <div
               key={sub.tenantId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-inset p-3"
             >
               <div>
-                <div className="text-sm font-medium text-foreground">{sub.tenantName}</div>
-                <div className="text-xs text-muted-foreground">
+                <div className="text-sm font-medium text-ink">{sub.tenantName}</div>
+                <div className="text-xs text-ink-secondary">
                   ID: {sub.tenantId} • Provedor: {sub.provider} • Vencimento:{" "}
                   {new Date(sub.currentPeriodEnd).toLocaleDateString("pt-BR")}
                 </div>
@@ -621,7 +621,7 @@ export function MudaOSSaasSettingsPanel() {
                       plan: e.target.value as TenantSubscriptionView["plan"],
                     })
                   }
-                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                  className="rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                 >
                   <option value="Starter">Starter</option>
                   <option value="Pro">Pro</option>
@@ -634,7 +634,7 @@ export function MudaOSSaasSettingsPanel() {
                       status: e.target.value as TenantSubscriptionView["status"],
                     })
                   }
-                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                  className="rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                 >
                   <option value="trial">Trial</option>
                   <option value="active">Ativa</option>
@@ -647,10 +647,10 @@ export function MudaOSSaasSettingsPanel() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
         <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-primary" />
-          <h3 className="text-sm font-semibold text-foreground">
+          <Users className="h-4 w-4 text-accent-text" />
+          <h3 className="text-sm font-semibold text-ink">
             Usuários Cadastrados ({overview?.users.length ?? 0})
           </h3>
         </div>
@@ -658,15 +658,15 @@ export function MudaOSSaasSettingsPanel() {
           {(overview?.users ?? []).map((u) => (
             <div
               key={u.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-inset px-3 py-2 text-xs"
             >
               <div>
-                <span className="font-medium text-foreground">{u.name}</span>{" "}
-                <span className="text-muted-foreground">({u.email})</span>
+                <span className="font-medium text-ink">{u.name}</span>{" "}
+                <span className="text-ink-secondary">({u.email})</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="rounded-md bg-primary/15 px-2 py-0.5 font-medium text-primary">{u.role}</span>
-                <span className="text-muted-foreground">Tenant: {u.tenantId}</span>
+                <span className="rounded-md bg-accent/15 px-2 py-0.5 font-medium text-accent-text">{u.role}</span>
+                <span className="text-ink-secondary">Tenant: {u.tenantId}</span>
               </div>
             </div>
           ))}

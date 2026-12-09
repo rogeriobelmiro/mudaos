@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, CheckCircle2, Clock, LifeBuoy, Send, Wrench } from "lucide-react";
+import { BellRing, CheckCircle2, Clock, LifeBuoy, Plus, Send, Wrench, X } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
 
 type SupportCategory = "bug" | "ajuste" | "melhoria" | "sugestao" | "critica";
@@ -39,9 +39,9 @@ const CATEGORY_LABELS: Record<SupportCategory, string> = {
 };
 
 const STATUS_LABELS: Record<SupportStatus, { label: string; cls: string }> = {
-  aberto: { label: "Aberto", cls: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
-  em_analise: { label: "Em Análise", cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  resolvido: { label: "Resolvido", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+  aberto: { label: "Aberto", cls: "bg-warning/15 text-warning border-warning/30" },
+  em_analise: { label: "Em Análise", cls: "bg-accent/15 text-accent-text border-accent-border" },
+  resolvido: { label: "Resolvido", cls: "bg-success/15 text-success border-success/30" },
 };
 
 export function MudaOSSupportPanel({
@@ -59,6 +59,7 @@ export function MudaOSSupportPanel({
 }) {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<SupportCategory>("ajuste");
@@ -72,7 +73,9 @@ export function MudaOSSupportPanel({
       const res = await serverFetch("/api/mudaos/support/tickets");
       if (res.ok) {
         const data = await res.json();
-        setTickets(Array.isArray(data.tickets) ? data.tickets : []);
+        const list = Array.isArray(data.tickets) ? data.tickets : [];
+        setTickets(list);
+        if (list.length === 0) setShowCreateForm(true);
       }
     } finally {
       setLoading(false);
@@ -102,6 +105,7 @@ export function MudaOSSupportPanel({
       setTitle("");
       setDescription("");
       setCategory("ajuste");
+      setShowCreateForm(false);
       setNotice("Chamado enviado ao Super-Admin com sucesso.");
       await loadTickets();
     }
@@ -156,93 +160,104 @@ export function MudaOSSupportPanel({
   return (
     <div className="space-y-5">
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-success/30 bg-success/15 px-4 py-2.5 text-xs text-success">
           {notice}
         </div>
       )}
 
-      {/* Formulário para abrir chamado */}
-      <form onSubmit={handleSubmit} className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <LifeBuoy className="h-4 w-4 text-accent-text" />
-          <h3 className="text-sm font-semibold text-ink">Abrir Chamado para o Super-Admin</h3>
-        </div>
-        <p className="text-xs text-ink-secondary">
-          Envie sugestões, melhorias, críticas ou peça ajustes e correções em algo que não esteja funcionando.
-        </p>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-[11px] text-ink-secondary">Tipo de Chamado</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as SupportCategory)}
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
-            >
-              {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-[11px] text-ink-secondary">Título</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Resumo curto do problema, ajuste ou sugestão"
-              className="w-full rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink"
-              required
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[11px] text-ink-secondary">Descrição detalhada</label>
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Descreva o que aconteceu, onde ocorreu ou como podemos melhorar..."
-            className="w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink"
-            required
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
-        >
-          <Send className="h-3.5 w-3.5" />
-          Enviar Chamado
-        </button>
-      </form>
-
-      {/* Lista de chamados em formato de chat */}
-      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Cabeçalho + Lista de chamados em formato de chat */}
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-accent-text" />
-            <h3 className="text-sm font-semibold text-ink">Chamados ({visibleTickets.length})</h3>
+            <h3 className="text-sm font-semibold text-ink">Chamados Técnicos ({visibleTickets.length})</h3>
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as SupportStatus | "todos")}
-            className="rounded-lg border border-hairline bg-inset px-2.5 py-1 text-xs text-ink"
-          >
-            <option value="todos">Todos os status</option>
-            <option value="aberto">Abertos</option>
-            <option value="em_analise">Em Análise</option>
-            <option value="resolvido">Resolvidos</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as SupportStatus | "todos")}
+              className="rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+            >
+              <option value="todos">Todos os status</option>
+              <option value="aberto">Abertos</option>
+              <option value="em_analise">Em Análise</option>
+              <option value="resolvido">Resolvidos</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+            >
+              {showCreateForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {showCreateForm ? "Fechar Formulário" : "Abrir Chamado"}
+            </button>
+          </div>
         </div>
+
+        {showCreateForm && (
+          <form onSubmit={handleSubmit} className="rounded-xl border border-hairline bg-inset p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <LifeBuoy className="h-4 w-4 text-accent-text" />
+              <h4 className="text-xs font-semibold text-ink">Abrir Chamado para o Super-Admin</h4>
+            </div>
+            <p className="text-xs text-ink-secondary">
+              Envie sugestões, melhorias, críticas ou peça ajustes e correções em algo que não esteja funcionando.
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Tipo de Chamado</label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as SupportCategory)}
+                  className="w-full rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                >
+                  {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] text-ink-secondary">Título</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Resumo curto do problema, ajuste ou sugestão"
+                  className="w-full rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] text-ink-secondary">Descrição detalhada</label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Descreva o que aconteceu, onde ocorreu ou como podemos melhorar..."
+                className="w-full rounded-xl border border-hairline bg-card px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Enviar Chamado
+            </button>
+          </form>
+        )}
 
         {loading ? (
           <div className="text-xs text-ink-secondary">Carregando chamados...</div>
         ) : visibleTickets.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-inset p-4 text-xs text-ink-secondary">
+          <div className="rounded-xl border border-hairline bg-inset p-6 text-center text-xs text-ink-secondary">
             Nenhum chamado encontrado.
           </div>
         ) : (
@@ -279,7 +294,7 @@ export function MudaOSSupportPanel({
                   key={ticket.id}
                   className={`rounded-xl border p-4 space-y-3 ${
                     ticket.callingUser
-                      ? "border-amber-500/60 bg-amber-500/5"
+                      ? "border-warning/50 bg-warning/10"
                       : "border-hairline bg-inset"
                   }`}
                 >
@@ -294,7 +309,7 @@ export function MudaOSSupportPanel({
                           {st.label}
                         </span>
                         {ticket.callingUser && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300 animate-pulse">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-semibold text-warning animate-pulse">
                             <BellRing className="h-3 w-3" />
                             Suporte chamando usuário
                           </span>
@@ -313,10 +328,10 @@ export function MudaOSSupportPanel({
                         <button
                           type="button"
                           onClick={() => void handleCallUser(ticket.id, !ticket.callingUser)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-medium transition ${
                             ticket.callingUser
-                              ? "border-amber-500/40 bg-amber-500/20 text-amber-200"
-                              : "border-primary/40 bg-primary/15 text-primary"
+                              ? "border-warning/40 bg-warning/20 text-warning"
+                              : "border-accent-border bg-accent/15 text-accent-text hover:bg-accent/25"
                           }`}
                         >
                           <BellRing className="h-3 w-3" />
@@ -325,7 +340,7 @@ export function MudaOSSupportPanel({
                         <button
                           type="button"
                           onClick={() => void handleUpdateTicket(ticket.id, { status: "em_analise" })}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] text-sky-300"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-accent-border bg-accent/10 px-2.5 py-1 text-[11px] text-accent-text transition hover:bg-accent/20"
                         >
                           <Clock className="h-3 w-3" />
                           Em Análise
@@ -333,7 +348,7 @@ export function MudaOSSupportPanel({
                         <button
                           type="button"
                           onClick={() => void handleUpdateTicket(ticket.id, { status: "resolvido" })}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-success/30 bg-success/15 px-2.5 py-1 text-[11px] text-success transition hover:opacity-90"
                         >
                           <CheckCircle2 className="h-3 w-3" />
                           Resolver
@@ -343,7 +358,7 @@ export function MudaOSSupportPanel({
                   </div>
 
                   {/* Thread de Chat */}
-                  <div className="space-y-2 rounded-xl border border-hairline bg-card/60 p-3 max-h-64 overflow-y-auto">
+                  <div className="space-y-2 rounded-xl border border-hairline bg-card p-3 max-h-64 overflow-y-auto">
                     {messages.map((msg) => {
                       const isAdminMsg = msg.senderRole === "admin";
                       return (
@@ -352,9 +367,9 @@ export function MudaOSSupportPanel({
                           className={`flex flex-col ${isAdminMsg ? "items-end" : "items-start"}`}
                         >
                           <div
-                            className={`max-w-[85%] rounded-xl px-3 py-2 text-xs ${
+                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs ${
                               isAdminMsg
-                                ? "bg-primary/15 border border-primary/30 text-ink"
+                                ? "bg-accent/15 border border-accent-border text-ink"
                                 : "bg-inset border border-hairline text-ink"
                             }`}
                           >
@@ -362,9 +377,14 @@ export function MudaOSSupportPanel({
                               <span className="font-semibold text-ink">
                                 {isAdminMsg ? "Suporte Técnico" : msg.senderName}
                               </span>
-                              <span>{new Date(msg.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+                              <span>
+                                {new Date(msg.createdAt).toLocaleTimeString("pt-BR", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
                             </div>
-                            <p className="whitespace-pre-wrap">{msg.text}</p>
+                            <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
                           </div>
                         </div>
                       );
@@ -386,12 +406,12 @@ export function MudaOSSupportPanel({
                       placeholder={
                         isSuperAdmin ? "Enviar mensagem para o usuário..." : "Responder ao Suporte Técnico..."
                       }
-                      className="flex-1 rounded-lg border border-hairline bg-card px-3 py-1.5 text-xs text-ink"
+                      className="flex-1 rounded-xl border border-hairline bg-card px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
                     />
                     <button
                       type="button"
                       onClick={() => void handleSendMessage(ticket.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
                     >
                       <Send className="h-3.5 w-3.5" />
                       Enviar
