@@ -273,13 +273,13 @@ export function MudaOSTopBar({
       teamList: Array<{ id: string; allowedBotIds?: string[] }>,
     ) => {
       if (!onAllowedBotsChange) return;
-      if (wsId === "ws_super_all") {
+      if (isSuperAdmin && wsId === "ws_super_all") {
         onAllowedBotsChange(null);
         return;
       }
-      const ws = wsList.find((w) => w.id === wsId);
+      const ws = wsList.find((w) => w.id === wsId) ?? wsList[0];
       if (!ws) {
-        onAllowedBotsChange(null);
+        onAllowedBotsChange(isSuperAdmin ? null : []);
         return;
       }
       const linkedTeamIds = ws.teamIds?.length ? ws.teamIds : ws.teamId ? [ws.teamId] : [];
@@ -296,7 +296,7 @@ export function MudaOSTopBar({
       }
       onAllowedBotsChange(Array.from(allowed));
     },
-    [onAllowedBotsChange],
+    [isSuperAdmin, onAllowedBotsChange],
   );
 
   const load = useCallback(async () => {
@@ -312,7 +312,7 @@ export function MudaOSTopBar({
         setTeams(teamList);
         const nextWsId = isSuperAdmin && activeWorkspaceId === "ws_super_all"
           ? "ws_super_all"
-          : d.company?.activeWorkspaceId || "ws_default";
+          : d.company?.activeWorkspaceId || wsList[0]?.id || "ws_default";
         setActiveWorkspaceId(nextWsId);
         computeAllowedBots(nextWsId, wsList, teamList);
       }

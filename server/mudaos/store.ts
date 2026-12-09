@@ -211,6 +211,51 @@ export function createOrSwitchTenant(input: { id?: string; name?: string; plan?:
   return reg;
 }
 
+export function getTenantDataDir(tenantId?: string | null): string {
+  if (tenantId && tenantId !== "default") {
+    const dir = join(rootMudaosDir(), "tenants", tenantId);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  return mudaosDir();
+}
+
+export function initBlankTenantCompany(tenantId: string, companyName: string, plan: string): void {
+  const dir = getTenantDataDir(tenantId);
+  const companyFile = join(dir, "company.json");
+  const blankCompany: MudaCompany = {
+    name: companyName.trim(),
+    cnpj: "",
+    industry: "Empresa Corporativa",
+    plan: plan.trim() || "Pro",
+    monthlyCreditLimit: 50000,
+    privacyPolicy: "Zero retenção de dados sensíveis em provedores externos; ações de escrita exigem aprovação humana.",
+    teams: [
+      {
+        id: "team-default",
+        name: "Equipe Principal",
+        description: "Time inicial da empresa. Crie ou instale agentes para vincular aqui.",
+        lead: "Administrador",
+        allowedBotIds: [],
+      },
+    ],
+    workspaces: [
+      {
+        id: "ws_default",
+        name: "Workspace Principal",
+        teamId: "team-default",
+        teamIds: ["team-default"],
+        description: "Workspace inicial isolado da empresa.",
+        instructions: "Consultar o Brain PMARIA da empresa antes de propor ações.",
+      },
+    ],
+    activeWorkspaceId: "ws_default",
+    members: [],
+    updatedAt: new Date().toISOString(),
+  };
+  writeJson(companyFile, blankCompany);
+}
+
 function mudaosDir(): string {
   const reg = getTenantRegistry();
   const dir =

@@ -79,8 +79,10 @@ import {
   exportAuditCsv,
   getCompany,
   getPmaria,
+  getTenantDataDir,
   getTenantRegistry,
   incrementLibraryUsage,
+  initBlankTenantCompany,
   listAuditLogs,
   listLibraryItems,
   listVaultSecrets,
@@ -428,6 +430,14 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       return state.users.find((u) => u.id === payload.userId) ?? null;
     };
 
+    const getScopedTenantDir = (): string => {
+      const user = getAuthUser();
+      if (user && user.role !== "SUPER_ADMIN" && user.tenantId) {
+        return getTenantDataDir(user.tenantId);
+      }
+      return getTenantDataDir();
+    };
+
     if (method === "GET" && path === "/api/mudaos/auth/captcha") {
       return json(res, 200, createMathCaptcha(mudaosDir));
     }
@@ -458,7 +468,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         return json(res, 401, { error: "E-mail ou senha inválidos." });
       }
       const token = issueAuthToken(mudaosDir, user);
-      const reg = getTenantRegistry();
+      const reg = createOrSwitchTenant({ id: user.tenantId });
       const sub = ensureTenantSubscription(
         mudaosDir,
         user.tenantId,
@@ -504,6 +514,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!created.ok) {
         return json(res, 400, { error: created.error });
       }
+      initBlankTenantCompany(activeTenant.id, activeTenant.name, plan);
       const token = issueAuthToken(mudaosDir, created.user);
       appendAudit({
         actor: created.user.email,
@@ -673,7 +684,8 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
 
     // --- 10 Labs / AI Ops Features ---
     if (method === "GET" && path === "/api/mudaos/labs/overview") {
-      const labs = loadLabsState(mudaosDir);
+      const tenantDir = getScopedTenantDir();
+      const labs = loadLabsState(tenantDir);
       const pmariaCount = getPmaria().entries.length;
       const watchersCount = listWatchers().length;
       const pendingApprovals = labs.approvals.filter((a) => a.status === "pending").length;
@@ -698,11 +710,12 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/war-room") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const topic = String(body.topic ?? "").trim();
       const agents = Array.isArray(body.agents) ? body.agents.map(String) : [];
       if (!topic) return json(res, 400, { error: "Informe o tema da Sala de Guerra." });
-      const session = runWarRoomSession(mudaosDir, topic, agents);
+      const session = runWarRoomSession(tenantDir, topic, agents);
       upsertPmariaEntry({
         kind: "COMPANY",
         folderPath: "01_Projetos",
@@ -714,18 +727,20 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/simulate") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const hypothesis = String(body.hypothesis ?? "").trim();
       const workspaceId = String(body.workspaceId ?? "ws_default");
       if (!hypothesis) return json(res, 400, { error: "Informe a hipótese de decisão." });
-      const simulation = runDecisionSimulation(mudaosDir, hypothesis, workspaceId);
+      const simulation = runDecisionSimulation(tenantDir, hypothesis, workspaceId);
       return json(res, 201, { ok: true, simulation });
     }
 
     if (method === "PATCH" && path === "/api/mudaos/labs/finops") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const workspaceId = String(body.workspaceId ?? "ws_default");
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       const current = labs.finops[workspaceId] ?? {
         workspaceId,
         monthlyCapBrl: 1500,
@@ -737,7 +752,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (typeof body.alertAtPercent === "number") current.alertAtPercent = body.alertAtPercent;
       if (typeof body.autoFallbackModel === "string") current.autoFallbackModel = body.autoFallbackModel;
       labs.finops[workspaceId] = current;
-      saveLabsState(mudaosDir, labs);
+      saveLabsState(tenantDir, labs);
       return json(res, 200, { ok: true, rule: current });
     }
 
@@ -802,7 +817,12 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
 
     // --- Suporte Técnico (Chamados para Super-Admin) ---
     if (method === "GET" && path === "/api/mudaos/support/tickets") {
-      const tickets = listSupportTickets(mudaosDir);
+      const user = getAuthUser();
+      const allTickets = listSupportTickets(mudaosDir);
+      const tickets =
+        user && user.role !== "SUPER_ADMIN"
+          ? allTickets.filter((t) => !t.authorEmail || t.authorEmail.toLowerCase() === user.email.toLowerCase())
+          : allTickets;
       return json(res, 200, { tickets });
     }
 
@@ -860,10 +880,11 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/approvals") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const action = String(body.action ?? "").trim();
       if (!action) return json(res, 400, { error: "Descreva a ação." });
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       const item = {
         id: `apr_${randomUUID().slice(0, 8)}`,
         action,
@@ -873,21 +894,22 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         createdAt: new Date().toISOString(),
       };
       labs.approvals.unshift(item);
-      saveLabsState(mudaosDir, labs);
+      saveLabsState(tenantDir, labs);
       return json(res, 201, { ok: true, approval: item });
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/labs/approvals/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/labs/approvals/".length));
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const status = body.status === "approved" ? "approved" : "rejected";
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       const item = labs.approvals.find((a) => a.id === id);
       if (!item) return json(res, 404, { error: "Aprovação não encontrada." });
       item.status = status;
       item.resolvedAt = new Date().toISOString();
       item.resolvedBy = getAuthUser()?.email ?? "admin";
-      saveLabsState(mudaosDir, labs);
+      saveLabsState(tenantDir, labs);
       appendAudit({
         actor: item.resolvedBy,
         action: `TWO_KEY_${status.toUpperCase()}`,
@@ -899,14 +921,15 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/packs/install") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const packId = String(body.packId ?? "");
       const pack = BUSINESS_PACKS.find((p) => p.id === packId);
       if (!pack) return json(res, 404, { error: "Cápsula não encontrada." });
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       if (!labs.installedPacks.includes(pack.id)) {
         labs.installedPacks.push(pack.id);
-        saveLabsState(mudaosDir, labs);
+        saveLabsState(tenantDir, labs);
       }
       const company = getCompany();
       const base = `http://127.0.0.1:${ctx.req.socket.localPort || 3000}`;
@@ -993,9 +1016,10 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/labs/shadow") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const evaluation = evaluateShadowResponse(
-        mudaosDir,
+        tenantDir,
         String(body.agentName ?? "Agente Sombra"),
         String(body.prompt ?? ""),
         String(body.shadowResponse ?? ""),
@@ -1010,16 +1034,18 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "PATCH" && path === "/api/mudaos/labs/lgpd") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       if (typeof body.autoMaskPii === "boolean") labs.lgpd.autoMaskPii = body.autoMaskPii;
-      saveLabsState(mudaosDir, labs);
+      saveLabsState(tenantDir, labs);
       return json(res, 200, { ok: true, lgpd: labs.lgpd });
     }
 
     if (method === "PATCH" && path === "/api/mudaos/labs/direct-ceo") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       if (typeof body.enabled === "boolean") labs.directCeo.enabled = body.enabled;
       if (body.channel === "whatsapp" || body.channel === "telegram") labs.directCeo.channel = body.channel;
       if (body.provider === "none" || body.provider === "evolution" || body.provider === "cloud_api") {
@@ -1044,7 +1070,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         preview = `[MudaOS Direct-to-CEO • ${labs.directCeo.dailyTime}]\nDestino: ${labs.directCeo.destination || "não informado"}\n• Aprovações pendentes (2 chaves): ${pending}\n• Documentos no Brain PMARIA: ${getPmaria().entries.length}\n• Vigias 24/7 ativos: ${listWatchers().length}\nResponda APROVAR para liberar pendências.`;
         delivery = await sendWhatsAppMessage(labs.directCeo, preview);
       }
-      saveLabsState(mudaosDir, labs);
+      saveLabsState(tenantDir, labs);
       return json(res, 200, {
         ok: true,
         directCeo: {
@@ -1421,13 +1447,15 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
 
     // --- SquadOS Parity Hub (/api/mudaos/hub/*) ---
     if (method === "GET" && path === "/api/mudaos/hub/overview") {
+      const tenantDir = getScopedTenantDir();
       return json(res, 200, {
-        hub: loadSquadHubState(mudaosDir),
+        hub: loadSquadHubState(tenantDir),
         catalog: SAAS_CONNECTORS_CATALOG,
       });
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/attendants") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const name = String(body.name ?? "").trim();
       const systemPrompt = String(body.systemPrompt ?? "").trim();
@@ -1441,7 +1469,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!name || !systemPrompt) {
         return json(res, 400, { error: "Informe o nome e as instruções do Atendente de IA." });
       }
-      const attendant = createAiAttendant(mudaosDir, {
+      const attendant = createAiAttendant(tenantDir, {
         name,
         department,
         channel,
@@ -1452,9 +1480,10 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/hub/attendants/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/attendants/".length));
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
-      const attendant = updateAiAttendant(mudaosDir, id, {
+      const attendant = updateAiAttendant(tenantDir, id, {
         ...(body.name !== undefined ? { name: String(body.name) } : {}),
         ...(body.department !== undefined ? { department: String(body.department) as OmniDepartment } : {}),
         ...(body.channel !== undefined ? { channel: String(body.channel) as OmniChannel } : {}),
@@ -1467,13 +1496,15 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "DELETE" && path.startsWith("/api/mudaos/hub/attendants/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/attendants/".length));
-      const ok = deleteAiAttendant(mudaosDir, id);
+      const ok = deleteAiAttendant(tenantDir, id);
       if (!ok) return json(res, 404, { error: "Atendente não encontrado." });
       return json(res, 200, { ok: true });
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/omni/conversations") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const customerName = String(body.customerName ?? "").trim();
       const customerContact = String(body.customerContact ?? "").trim();
@@ -1484,7 +1515,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!customerName || !initialMessage) {
         return json(res, 400, { error: "Informe nome do cliente e mensagem inicial." });
       }
-      const conversation = createOmniConversation(mudaosDir, {
+      const conversation = createOmniConversation(tenantDir, {
         customerName,
         customerContact: customerContact || "Sem contato",
         channel,
@@ -1494,6 +1525,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path.startsWith("/api/mudaos/hub/omni/conversations/") && path.endsWith("/messages")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(
         path.slice("/api/mudaos/hub/omni/conversations/".length, -"/messages".length),
       );
@@ -1502,19 +1534,20 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const senderRole = body.senderRole === "lead" || body.senderRole === "bot" ? body.senderRole : "human";
       const senderName = String(body.senderName ?? (senderRole === "human" ? actorLabel(ctx) : "Agente IA")).trim();
       if (!text) return json(res, 400, { error: "Mensagem vazia." });
-      const conversation = addOmniMessage(mudaosDir, id, { senderRole, senderName, text });
+      const conversation = addOmniMessage(tenantDir, id, { senderRole, senderName, text });
       if (!conversation) return json(res, 404, { error: "Conversa não encontrada." });
       return json(res, 200, { ok: true, conversation });
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/hub/omni/conversations/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/omni/conversations/".length));
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const status = body.status ? (String(body.status) as OmniStatus) : undefined;
       const department = body.department ? (String(body.department) as OmniDepartment) : undefined;
       const assignedHuman = body.assignedHuman !== undefined ? String(body.assignedHuman) : undefined;
       const unreadCount = typeof body.unreadCount === "number" ? body.unreadCount : undefined;
-      const conversation = updateOmniConversation(mudaosDir, id, {
+      const conversation = updateOmniConversation(tenantDir, id, {
         status,
         department,
         assignedHuman,
@@ -1525,18 +1558,20 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/learning/evaluate") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const conversationId = String(body.conversationId ?? "").trim();
-      const suggestion = evaluateConversationForLearning(mudaosDir, conversationId);
+      const suggestion = evaluateConversationForLearning(tenantDir, conversationId);
       if (!suggestion) return json(res, 404, { error: "Conversa não encontrada para avaliação." });
       return json(res, 201, { ok: true, suggestion });
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/hub/learning/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/learning/".length));
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const status = body.status === "applied" ? "applied" : "dismissed";
-      const suggestion = updatePromptSuggestion(mudaosDir, id, status);
+      const suggestion = updatePromptSuggestion(tenantDir, id, status);
       if (!suggestion) return json(res, 404, { error: "Sugestão não encontrada." });
       if (status === "applied") {
         upsertPmariaEntry({
@@ -1552,6 +1587,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/campaigns") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const name = String(body.name ?? "").trim();
       const channel = body.channel === "email" ? "email" : "whatsapp";
@@ -1567,16 +1603,17 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!name || !basePrompt || recipients.length === 0) {
         return json(res, 400, { error: "Informe nome da campanha, mensagem base e ao menos 1 destinatário." });
       }
-      const campaign = createCampaign(mudaosDir, { name, channel, basePrompt, recipients });
+      const campaign = createCampaign(tenantDir, { name, channel, basePrompt, recipients });
       return json(res, 201, { ok: true, campaign });
     }
 
     if (method === "POST" && path.startsWith("/api/mudaos/hub/campaigns/") && path.endsWith("/send")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/campaigns/".length, -"/send".length));
-      const hub = loadSquadHubState(mudaosDir);
+      const hub = loadSquadHubState(tenantDir);
       const campaign = hub.campaigns.find((c) => c.id === id);
       if (!campaign) return json(res, 404, { error: "Campanha não encontrada." });
-      const labs = loadLabsState(mudaosDir);
+      const labs = loadLabsState(tenantDir);
       const updatedRecipients = [];
       for (const r of campaign.recipients) {
         const msg = r.personalizedMessage || buildPersonalizedMessage(campaign.basePrompt, r);
@@ -1592,11 +1629,12 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
           updatedRecipients.push({ ...r, personalizedMessage: msg, status: "sent" as const });
         }
       }
-      const updated = markCampaignSent(mudaosDir, id, updatedRecipients);
+      const updated = markCampaignSent(tenantDir, id, updatedRecipients);
       return json(res, 200, { ok: true, campaign: updated });
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/meetings") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const title = String(body.title ?? "").trim();
       const transcript = String(body.transcript ?? "").trim();
@@ -1609,7 +1647,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!title || !transcript) {
         return json(res, 400, { error: "Informe título e transcrição da reunião." });
       }
-      const minute = createMeetingMinute(mudaosDir, { title, participants, transcript });
+      const minute = createMeetingMinute(tenantDir, { title, participants, transcript });
       upsertPmariaEntry({
         kind: "COMPANY",
         folderPath: "01_Projetos",
@@ -1622,6 +1660,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path.startsWith("/api/mudaos/hub/connectors/") && path.endsWith("/connect")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/connectors/".length, -"/connect".length));
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const accountLabel = String(body.accountLabel ?? "Conta Conectada").trim();
@@ -1637,7 +1676,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
           plaintext: secretValue,
         });
       }
-      const connectors = setConnectorState(mudaosDir, id, {
+      const connectors = setConnectorState(tenantDir, id, {
         connectorId: id,
         connected: true,
         accountLabel,
@@ -1649,12 +1688,14 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "DELETE" && path.startsWith("/api/mudaos/hub/connectors/")) {
+      const tenantDir = getScopedTenantDir();
       const id = decodeURIComponent(path.slice("/api/mudaos/hub/connectors/".length));
-      const connectors = setConnectorState(mudaosDir, id, null);
+      const connectors = setConnectorState(tenantDir, id, null);
       return json(res, 200, { ok: true, connectors });
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/studio/generate") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const title = String(body.title ?? "").trim();
       const prompt = String(body.prompt ?? "").trim();
@@ -1666,7 +1707,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!title || !prompt) {
         return json(res, 400, { error: "Informe título e briefing para gerar no Studio." });
       }
-      const artifact = generateStudioArtifact(mudaosDir, { templateType, title, prompt });
+      const artifact = generateStudioArtifact(tenantDir, { templateType, title, prompt });
       if (body.saveToPmaria) {
         upsertPmariaEntry({
           kind: "COMPANY",
@@ -1681,18 +1722,20 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/biometrics/register") {
+      const tenantDir = getScopedTenantDir();
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const email = String(getAuthUser()?.email ?? body.email ?? "usuario@mudaos.local").trim();
       const credentialId = String(body.credentialId ?? `passkey_${randomUUID().slice(0, 12)}`).trim();
       const deviceLabel = String(body.deviceLabel ?? "Dispositivo Mobile / Biometria").trim();
-      const passkeys = saveUserPasskey(mudaosDir, { email, credentialId, deviceLabel });
+      const passkeys = saveUserPasskey(tenantDir, { email, credentialId, deviceLabel });
       return json(res, 201, { ok: true, passkeys });
     }
 
     if (method === "DELETE" && path === "/api/mudaos/hub/biometrics") {
+      const tenantDir = getScopedTenantDir();
       const email = String(getAuthUser()?.email ?? url.searchParams.get("email") ?? "").trim();
       if (!email) return json(res, 400, { error: "E-mail obrigatório." });
-      const passkeys = removeUserPasskey(mudaosDir, email);
+      const passkeys = removeUserPasskey(tenantDir, email);
       return json(res, 200, { ok: true, passkeys });
     }
 

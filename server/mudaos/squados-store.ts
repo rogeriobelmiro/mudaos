@@ -203,7 +203,23 @@ function getHubFile(mudaosDir: string): string {
   return join(mudaosDir, "squados-hub.json");
 }
 
-function defaultHubState(): SquadHubState {
+function isTenantSubdir(dir: string): boolean {
+  return dir.includes("/tenants/") || dir.includes("\\tenants\\");
+}
+
+function defaultHubState(blank = false): SquadHubState {
+  if (blank) {
+    return {
+      conversations: [],
+      attendants: [],
+      promptSuggestions: [],
+      campaigns: [],
+      meetings: [],
+      connectors: {},
+      studioArtifacts: [],
+      passkeys: [],
+    };
+  }
   const now = new Date().toISOString();
   return {
     conversations: [
@@ -270,8 +286,9 @@ function defaultHubState(): SquadHubState {
 
 export function loadSquadHubState(mudaosDir: string): SquadHubState {
   const file = getHubFile(mudaosDir);
+  const blank = isTenantSubdir(mudaosDir);
   if (!existsSync(file)) {
-    const initial = defaultHubState();
+    const initial = defaultHubState(blank);
     saveSquadHubState(mudaosDir, initial);
     return initial;
   }
@@ -279,7 +296,7 @@ export function loadSquadHubState(mudaosDir: string): SquadHubState {
     const raw = JSON.parse(readFileSync(file, "utf-8")) as Partial<SquadHubState>;
     return {
       conversations: Array.isArray(raw.conversations) ? raw.conversations : [],
-      attendants: Array.isArray(raw.attendants) ? raw.attendants : defaultHubState().attendants,
+      attendants: Array.isArray(raw.attendants) ? raw.attendants : defaultHubState(blank).attendants,
       promptSuggestions: Array.isArray(raw.promptSuggestions) ? raw.promptSuggestions : [],
       campaigns: Array.isArray(raw.campaigns) ? raw.campaigns : [],
       meetings: Array.isArray(raw.meetings) ? raw.meetings : [],
