@@ -91,6 +91,103 @@ interface WhatsAppProviderCatalogItem {
   fields: WhatsAppFieldSpec[];
 }
 
+const DEFAULT_WHATSAPP_CATALOG: WhatsAppProviderCatalogItem[] = [
+  {
+    id: "cloud_api",
+    name: "WhatsApp Cloud API (Meta Oficial)",
+    badge: "Oficial",
+    description: "API oficial da Meta sem risco de banimento, com suporte a templates e webhook verificado.",
+    defaultBaseUrl: "https://graph.facebook.com/v20.0",
+    fields: [
+      { key: "phoneNumberId", label: "Phone Number ID", placeholder: "Ex: 109876543210987" },
+      { key: "accessToken", label: "Access Token Permanente", placeholder: "EAAG...", secret: true },
+      { key: "verifyToken", label: "Webhook Verify Token", placeholder: "mudaos_verify_token" },
+      { key: "wabaId", label: "WABA ID (opcional)", placeholder: "Ex: 102938475610293" },
+    ],
+  },
+  {
+    id: "evolution",
+    name: "Evolution API (v1 / v2)",
+    badge: "Popular BR",
+    description: "Gateway open-source mais usado no Brasil via QR Code e múltiplas instâncias.",
+    defaultBaseUrl: "https://evo.seudominio.com",
+    fields: [
+      { key: "baseUrl", label: "URL do Servidor Evolution", placeholder: "https://evo.seudominio.com" },
+      { key: "instanceName", label: "Nome da Instância", placeholder: "mudaos_principal" },
+      { key: "apiKey", label: "Global / Instance API Key", placeholder: "Sua apikey", secret: true },
+    ],
+  },
+  {
+    id: "zapi",
+    name: "Z-API",
+    badge: "Popular BR",
+    description: "Gateway brasileiro gerenciado com alta estabilidade e envio rápido via instância + Client-Token.",
+    defaultBaseUrl: "https://api.z-api.io",
+    fields: [
+      { key: "baseUrl", label: "Base URL", placeholder: "https://api.z-api.io" },
+      { key: "instanceId", label: "ID da Instância", placeholder: "3C9A..." },
+      { key: "token", label: "Token da Instância", placeholder: "Token Z-API", secret: true },
+      { key: "clientToken", label: "Client-Token (Segurança)", placeholder: "Client-Token da conta", secret: true },
+    ],
+  },
+  {
+    id: "uazapi",
+    name: "UAZAPI / UazapiGO",
+    badge: "Alta Escala",
+    description: "API moderna compatível com envio de texto, mídia e webhooks em tempo real.",
+    defaultBaseUrl: "https://free.uazapi.com",
+    fields: [
+      { key: "baseUrl", label: "URL da Instância UAZAPI", placeholder: "https://suaempresa.uazapi.com" },
+      { key: "token", label: "Token da Instância", placeholder: "Seu token UAZAPI", secret: true },
+    ],
+  },
+  {
+    id: "waha",
+    name: "WAHA / WPPConnect",
+    badge: "Self-Hosted",
+    description: "WhatsApp HTTP API (WAHA) ou WPPConnect auto-hospedado em Docker na sua VPS.",
+    defaultBaseUrl: "http://localhost:3000",
+    fields: [
+      { key: "baseUrl", label: "URL do Servidor WAHA", placeholder: "http://localhost:3000" },
+      { key: "sessionName", label: "Nome da Sessão", placeholder: "default" },
+      { key: "apiKey", label: "X-Api-Key (opcional)", placeholder: "Chave de acesso", secret: true },
+    ],
+  },
+  {
+    id: "twilio",
+    name: "Twilio WhatsApp",
+    badge: "Enterprise",
+    description: "Provedor oficial corporativo global via Account SID, Auth Token e número remetente.",
+    defaultBaseUrl: "https://api.twilio.com/2010-04-01",
+    fields: [
+      { key: "accountSid", label: "Account SID", placeholder: "ACxxxxxxxxxxxxxxxx" },
+      { key: "authToken", label: "Auth Token", placeholder: "Auth Token Twilio", secret: true },
+      { key: "fromNumber", label: "Número Remetente", placeholder: "whatsapp:+14155238886" },
+    ],
+  },
+  {
+    id: "webhook",
+    name: "Webhook Genérico (n8n / Make / ChatPro)",
+    badge: "Automação",
+    description: "Conecte qualquer fluxo n8n, Make, Zapier, ChatPro ou MegaAPI via HTTP POST JSON.",
+    defaultBaseUrl: "",
+    fields: [
+      { key: "baseUrl", label: "URL do Webhook de Saída", placeholder: "https://n8n.seudominio.com/webhook/whatsapp" },
+      { key: "apiKey", label: "Bearer Token (opcional)", placeholder: "Token de autorização", secret: true },
+    ],
+  },
+];
+
+const DEFAULT_WHATSAPP_DRAFTS: Record<string, Record<string, string>> = {
+  cloud_api: { baseUrl: "https://graph.facebook.com/v20.0", verifyToken: "mudaos_verify_token" },
+  evolution: { baseUrl: "https://evo.seudominio.com", instanceName: "mudaos" },
+  zapi: { baseUrl: "https://api.z-api.io" },
+  uazapi: { baseUrl: "https://free.uazapi.com" },
+  waha: { baseUrl: "http://localhost:3000", sessionName: "default" },
+  twilio: { baseUrl: "https://api.twilio.com/2010-04-01", fromNumber: "whatsapp:+14155238886" },
+  webhook: { baseUrl: "" },
+};
+
 const CHANNEL_LABELS: Record<OmniChannel, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
@@ -123,9 +220,10 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [attendants, setAttendants] = useState<AiAttendant[]>([]);
   const [suggestions, setSuggestions] = useState<PromptSuggestion[]>([]);
   const [viewMode, setViewMode] = useState<"inbox" | "attendants" | "whatsapp">("inbox");
-  const [waCatalog, setWaCatalog] = useState<WhatsAppProviderCatalogItem[]>([]);
+  const [waCatalog, setWaCatalog] = useState<WhatsAppProviderCatalogItem[]>(DEFAULT_WHATSAPP_CATALOG);
   const [waActiveProvider, setWaActiveProvider] = useState<string | null>(null);
-  const [waDrafts, setWaDrafts] = useState<Record<string, Record<string, any>>>({});
+  const [waDrafts, setWaDrafts] = useState<Record<string, Record<string, any>>>(DEFAULT_WHATSAPP_DRAFTS);
+  const [waBackendOffline, setWaBackendOffline] = useState(false);
   const [waTestDest, setWaTestDest] = useState("");
   const [waTestMsg, setWaTestMsg] = useState("Olá! Teste de conexão oficial do MudaOS.");
   const [waError, setWaError] = useState<string | null>(null);
@@ -164,9 +262,16 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
       const waRes = await serverFetch("/api/mudaos/hub/whatsapp");
       if (waRes.ok) {
         const wa = await waRes.json();
-        setWaCatalog(Array.isArray(wa.catalog) ? wa.catalog : []);
+        setWaBackendOffline(false);
+        if (Array.isArray(wa.catalog) && wa.catalog.length > 0) {
+          setWaCatalog(wa.catalog);
+        }
         setWaActiveProvider(wa.activeProvider ?? null);
-        setWaDrafts(wa.providers && typeof wa.providers === "object" ? wa.providers : {});
+        if (wa.providers && typeof wa.providers === "object") {
+          setWaDrafts(wa.providers);
+        }
+      } else {
+        setWaBackendOffline(true);
       }
     } finally {
       setLoading(false);
@@ -446,19 +551,36 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
               )}
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-hairline bg-inset p-3">
+            {waBackendOffline && (
+              <div className="rounded-xl border border-warning/30 bg-warning/15 px-3.5 py-2 text-xs text-warning">
+                Reinicie o servidor backend (<code>pnpm dev:all</code>) para ativar o salvamento e o envio real dos conectores WhatsApp.
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-inset p-3">
               <input
                 value={waTestDest}
                 onChange={(e) => setWaTestDest(e.target.value)}
                 placeholder="Número para teste (ex: 5511999999999)"
-                className="rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                className="min-w-[200px] flex-1 rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
               />
               <input
                 value={waTestMsg}
                 onChange={(e) => setWaTestMsg(e.target.value)}
                 placeholder="Mensagem de teste"
-                className="sm:col-span-2 rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                className="min-w-[240px] flex-[2] rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  const targetProvider = waActiveProvider || waCatalog[0]?.id || "evolution";
+                  void handleTestWhatsApp(targetProvider);
+                }}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+              >
+                <Send className="h-3.5 w-3.5" />
+                Testar Canal Principal
+              </button>
             </div>
           </div>
 
