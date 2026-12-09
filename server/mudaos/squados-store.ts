@@ -103,8 +103,21 @@ export interface UserPasskey {
   createdAt: string;
 }
 
+export interface AiAttendant {
+  id: string;
+  name: string;
+  department: OmniDepartment;
+  channel: OmniChannel;
+  pmariaFolder: string;
+  systemPrompt: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SquadHubState {
   conversations: OmniConversation[];
+  attendants: AiAttendant[];
   promptSuggestions: PromptSuggestion[];
   campaigns: OutreachCampaign[];
   meetings: MeetingMinute[];
@@ -222,6 +235,30 @@ function defaultHubState(): SquadHubState {
         ],
       },
     ],
+    attendants: [
+      {
+        id: "att_vendas_wa",
+        name: "Atendente Vendas WhatsApp",
+        department: "vendas",
+        channel: "whatsapp",
+        pmariaFolder: "03_Areas",
+        systemPrompt: "Recepcione leads de vendas, qualifique volume de usuários e apresente condições do plano anual.",
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "att_suporte_ig",
+        name: "Atendente Suporte Instagram",
+        department: "suporte",
+        channel: "instagram",
+        pmariaFolder: "04_Recursos",
+        systemPrompt: "Tire dúvidas operacionais consultando os playbooks do PMARIA e transfira para humano se houver bug crítico.",
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
     promptSuggestions: [],
     campaigns: [],
     meetings: [],
@@ -242,6 +279,7 @@ export function loadSquadHubState(mudaosDir: string): SquadHubState {
     const raw = JSON.parse(readFileSync(file, "utf-8")) as Partial<SquadHubState>;
     return {
       conversations: Array.isArray(raw.conversations) ? raw.conversations : [],
+      attendants: Array.isArray(raw.attendants) ? raw.attendants : defaultHubState().attendants,
       promptSuggestions: Array.isArray(raw.promptSuggestions) ? raw.promptSuggestions : [],
       campaigns: Array.isArray(raw.campaigns) ? raw.campaigns : [],
       meetings: Array.isArray(raw.meetings) ? raw.meetings : [],
@@ -299,6 +337,13 @@ export function createOmniConversation(
   const state = loadSquadHubState(mudaosDir);
   const now = new Date().toISOString();
   const department = routeDepartment(input.initialMessage);
+  const activeAttendants = state.attendants.filter((a) => a.active);
+  const matchedAttendant =
+    activeAttendants.find((a) => a.channel === input.channel && a.department === department) ??
+    activeAttendants.find((a) => a.department === department) ??
+    activeAttendants.find((a) => a.channel === input.channel);
+  const botSender = matchedAttendant ? matchedAttendant.name : "Recepcionista MudaOS";
+  const pmariaContext = matchedAttendant ? ` (base: ${matchedAttendant.pmariaFolder})` : "";
   const conv: OmniConversation = {
     id: `omni_${randomUUID().slice(0, 8)}`,
     customerName: input.customerName.trim(),
@@ -320,8 +365,8 @@ export function createOmniConversation(
       {
         id: `omsg_${randomUUID().slice(0, 8)}`,
         senderRole: "bot",
-        senderName: "Recepcionista MudaOS",
-        text: `Olá ${input.customerName.trim()}! Recebi sua mensagem e direcionei automaticamente para o setor de ${departmentLabel(department)}. Em instantes daremos sequência ao seu atendimento.`,
+        senderName: botSender,
+        text: `Olá ${input.customerName.trim()}! Aqui é ${botSender}. Direcionei seu atendimento para ${departmentLabel(department)}${pmariaContext} e já estou verificando sua solicitação.`,
         createdAt: now,
       },
     ],
@@ -329,6 +374,62 @@ export function createOmniConversation(
   state.conversations.unshift(conv);
   saveSquadHubState(mudaosDir, state);
   return conv;
+}
+
+export function createAiAttendant(
+  mudaosDir: string,
+  input: {
+    name: string;
+    department: OmniDepartment;
+    channel: OmniChannel;
+    pmariaFolder: string;
+    systemPrompt: string;
+  },
+): AiAttendant {
+  const state = loadSquadHubState(mudaosDir);
+  const now = new Date().toISOString();
+  const item: AiAttendant = {
+    id: `att_${randomUUID().slice(0, 8)}`,
+    name: input.name.trim(),
+    department: input.department,
+    channel: input.channel,
+    pmariaFolder: input.pmariaFolder.trim() || "03_Areas",
+    systemPrompt: input.systemPrompt.trim(),
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  state.attendants.unshift(item);
+  saveSquadHubState(mudaosDir, state);
+  return item;
+}
+
+export function updateAiAttendant(
+  mudaosDir: string,
+  id: string,
+  patch: Partial<Pick<AiAttendant, "name" | "department" | "channel" | "pmariaFolder" | "systemPrompt" | "active">>,
+): AiAttendant | null {
+  const state = loadSquadHubState(mudaosDir);
+  const item = state.attendants.find((a) => a.id === id);
+  if (!item) return null;
+  if (patch.name !== undefined) item.name = patch.name.trim();
+  if (patch.department !== undefined) item.department = patch.department;
+  if (patch.channel !== undefined) item.channel = patch.channel;
+  if (patch.pmariaFolder !== undefined) item.pmariaFolder = patch.pmariaFolder.trim();
+  if (patch.systemPrompt !== undefined) item.systemPrompt = patch.systemPrompt.trim();
+  if (typeof patch.active === "boolean") item.active = patch.active;
+  item.updatedAt = new Date().toISOString();
+  saveSquadHubState(mudaosDir, state);
+  return item;
+}
+
+export function deleteAiAttendant(mudaosDir: string, id: string): boolean {
+  const state = loadSquadHubState(mudaosDir);
+  const prevLen = state.attendants.length;
+  state.attendants = state.attendants.filter((a) => a.id !== id);
+  if (state.attendants.length === prevLen) return false;
+  saveSquadHubState(mudaosDir, state);
+  return true;
 }
 
 export function addOmniMessage(

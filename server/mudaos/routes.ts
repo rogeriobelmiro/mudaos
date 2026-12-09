@@ -21,9 +21,11 @@ import {
 import {
   addOmniMessage,
   buildPersonalizedMessage,
+  createAiAttendant,
   createCampaign,
   createMeetingMinute,
   createOmniConversation,
+  deleteAiAttendant,
   evaluateConversationForLearning,
   generateStudioArtifact,
   loadSquadHubState,
@@ -32,6 +34,7 @@ import {
   SAAS_CONNECTORS_CATALOG,
   saveUserPasskey,
   setConnectorState,
+  updateAiAttendant,
   updateOmniConversation,
   updatePromptSuggestion,
   type OmniChannel,
@@ -1422,6 +1425,52 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         hub: loadSquadHubState(mudaosDir),
         catalog: SAAS_CONNECTORS_CATALOG,
       });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/attendants") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const name = String(body.name ?? "").trim();
+      const systemPrompt = String(body.systemPrompt ?? "").trim();
+      const channel = (["whatsapp", "instagram", "webchat"].includes(String(body.channel))
+        ? String(body.channel)
+        : "whatsapp") as OmniChannel;
+      const department = (["triagem", "vendas", "suporte", "cs", "financeiro"].includes(String(body.department))
+        ? String(body.department)
+        : "triagem") as OmniDepartment;
+      const pmariaFolder = String(body.pmariaFolder ?? "03_Areas").trim();
+      if (!name || !systemPrompt) {
+        return json(res, 400, { error: "Informe o nome e as instruções do Atendente de IA." });
+      }
+      const attendant = createAiAttendant(mudaosDir, {
+        name,
+        department,
+        channel,
+        pmariaFolder,
+        systemPrompt,
+      });
+      return json(res, 201, { ok: true, attendant });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/hub/attendants/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/attendants/".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const attendant = updateAiAttendant(mudaosDir, id, {
+        ...(body.name !== undefined ? { name: String(body.name) } : {}),
+        ...(body.department !== undefined ? { department: String(body.department) as OmniDepartment } : {}),
+        ...(body.channel !== undefined ? { channel: String(body.channel) as OmniChannel } : {}),
+        ...(body.pmariaFolder !== undefined ? { pmariaFolder: String(body.pmariaFolder) } : {}),
+        ...(body.systemPrompt !== undefined ? { systemPrompt: String(body.systemPrompt) } : {}),
+        ...(typeof body.active === "boolean" ? { active: body.active } : {}),
+      });
+      if (!attendant) return json(res, 404, { error: "Atendente não encontrado." });
+      return json(res, 200, { ok: true, attendant });
+    }
+
+    if (method === "DELETE" && path.startsWith("/api/mudaos/hub/attendants/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/attendants/".length));
+      const ok = deleteAiAttendant(mudaosDir, id);
+      if (!ok) return json(res, 404, { error: "Atendente não encontrado." });
+      return json(res, 200, { ok: true });
     }
 
     if (method === "POST" && path === "/api/mudaos/hub/omni/conversations") {

@@ -5,13 +5,16 @@ import {
   Headset,
   MessageSquare,
   Plus,
+  Power,
   Send,
   Sparkles,
+  Trash2,
   UserCheck,
   X,
   XCircle,
 } from "lucide-react";
 import { serverFetch } from "@/lib/relay-server";
+import { CorporateBotIcon } from "../CorporateBotIcon";
 
 type OmniChannel = "whatsapp" | "instagram" | "webchat";
 type OmniDepartment = "triagem" | "vendas" | "suporte" | "cs" | "financeiro";
@@ -49,6 +52,27 @@ interface PromptSuggestion {
   createdAt: string;
 }
 
+interface AiAttendant {
+  id: string;
+  name: string;
+  department: OmniDepartment;
+  channel: OmniChannel;
+  pmariaFolder: string;
+  systemPrompt: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const PMARIA_FOLDER_OPTIONS = [
+  "01_Projetos",
+  "02_Memoria",
+  "03_Areas",
+  "04_Recursos",
+  "05_Inbox",
+  "06_Arquivo",
+];
+
 const CHANNEL_LABELS: Record<OmniChannel, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
@@ -78,11 +102,14 @@ function getInitials(name: string): string {
 
 export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [conversations, setConversations] = useState<OmniConversation[]>([]);
+  const [attendants, setAttendants] = useState<AiAttendant[]>([]);
   const [suggestions, setSuggestions] = useState<PromptSuggestion[]>([]);
+  const [viewMode, setViewMode] = useState<"inbox" | "attendants">("inbox");
   const [selectedId, setSelectedId] = useState<string>("");
   const [channelFilter, setChannelFilter] = useState<OmniChannel | "todos">("todos");
   const [quickFilter, setQuickFilter] = useState<"all" | "unread" | "mentions">("all");
   const [showNewForm, setShowNewForm] = useState(false);
+  const [showNewAttendantForm, setShowNewAttendantForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -92,6 +119,12 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [newMsg, setNewMsg] = useState("");
   const [replyText, setReplyText] = useState("");
 
+  const [attName, setAttName] = useState("");
+  const [attChannel, setAttChannel] = useState<OmniChannel>("whatsapp");
+  const [attDept, setAttDept] = useState<OmniDepartment>("vendas");
+  const [attFolder, setAttFolder] = useState("03_Areas");
+  const [attPrompt, setAttPrompt] = useState("");
+
   const loadHub = useCallback(async () => {
     setLoading(true);
     try {
@@ -100,6 +133,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
         const d = await res.json();
         const convs: OmniConversation[] = d.hub?.conversations ?? [];
         setConversations(convs);
+        setAttendants(d.hub?.attendants ?? []);
         setSuggestions(d.hub?.promptSuggestions ?? []);
         setSelectedId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? ""));
       }
@@ -218,6 +252,49 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
     }
   };
 
+  const handleCreateAttendant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!attName.trim() || !attPrompt.trim()) return;
+    const res = await serverFetch("/api/mudaos/hub/attendants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: attName.trim(),
+        channel: attChannel,
+        department: attDept,
+        pmariaFolder: attFolder,
+        systemPrompt: attPrompt.trim(),
+      }),
+    });
+    if (res.ok) {
+      setAttName("");
+      setAttPrompt("");
+      setShowNewAttendantForm(false);
+      setNotice("Atendente de IA criado e vinculado ao canal selecionado.");
+      await loadHub();
+    }
+  };
+
+  const handleToggleAttendant = async (att: AiAttendant) => {
+    const res = await serverFetch(`/api/mudaos/hub/attendants/${att.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !att.active }),
+    });
+    if (res.ok) {
+      setNotice(att.active ? `Atendente "${att.name}" pausado.` : `Atendente "${att.name}" ativado.`);
+      await loadHub();
+    }
+  };
+
+  const handleDeleteAttendant = async (att: AiAttendant) => {
+    const res = await serverFetch(`/api/mudaos/hub/attendants/${att.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setNotice(`Atendente "${att.name}" removido.`);
+      await loadHub();
+    }
+  };
+
   return (
     <div className="space-y-5">
       {notice && (
@@ -225,6 +302,206 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
           {notice}
         </div>
       )}
+
+      {/* Sub-abas: Inbox & CRM | Atendentes de IA */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setViewMode("inbox")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition ${
+              viewMode === "inbox"
+                ? "border-accent-border bg-accent text-accent-ink shadow-sm"
+                : "border-hairline bg-card text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+            }`}
+          >
+            <Headset className="h-3.5 w-3.5" />
+            Inbox &amp; CRM ({conversations.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("attendants")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition ${
+              viewMode === "attendants"
+                ? "border-accent-border bg-accent text-accent-ink shadow-sm"
+                : "border-hairline bg-card text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+            }`}
+          >
+            <Bot className="h-3.5 w-3.5" />
+            Atendentes de IA ({attendants.length})
+          </button>
+        </div>
+      </div>
+
+      {viewMode === "attendants" ? (
+        <div className="rounded-2xl border border-hairline bg-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Atendentes de IA nos Canais da Empresa</h3>
+              <p className="text-xs text-ink-secondary">
+                Configure atendentes por canal e setor, vinculados diretamente ao Brain PMARIA para responder clientes automaticamente.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewAttendantForm((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+            >
+              {showNewAttendantForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {showNewAttendantForm ? "Fechar" : "Novo Atendente"}
+            </button>
+          </div>
+
+          {showNewAttendantForm && (
+            <form onSubmit={handleCreateAttendant} className="rounded-xl border border-hairline bg-inset p-4 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] text-ink-secondary">Nome do Atendente</label>
+                  <input
+                    value={attName}
+                    onChange={(e) => setAttName(e.target.value)}
+                    placeholder="Ex: Atendente Comercial WhatsApp"
+                    className="w-full rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-ink-secondary">Canal</label>
+                  <select
+                    value={attChannel}
+                    onChange={(e) => setAttChannel(e.target.value as OmniChannel)}
+                    className="w-full rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  >
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="webchat">Webchat</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-ink-secondary">Setor</label>
+                  <select
+                    value={attDept}
+                    onChange={(e) => setAttDept(e.target.value as OmniDepartment)}
+                    className="w-full rounded-xl border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                  >
+                    {Object.entries(DEPT_LABELS).map(([k, lbl]) => (
+                      <option key={k} value={k}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Pasta do Brain PMARIA consultada</label>
+                <select
+                  value={attFolder}
+                  onChange={(e) => setAttFolder(e.target.value)}
+                  className="w-full rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                >
+                  {PMARIA_FOLDER_OPTIONS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Prompt / Personalidade do Atendente</label>
+                <textarea
+                  rows={3}
+                  value={attPrompt}
+                  onChange={(e) => setAttPrompt(e.target.value)}
+                  placeholder="Ex: Seja cordial, responda dúvidas sobre preços e transfira para humano se pedir desconto..."
+                  className="w-full rounded-xl border border-hairline bg-card px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+              >
+                Salvar Atendente de IA
+              </button>
+            </form>
+          )}
+
+          {attendants.length === 0 ? (
+            <div className="rounded-xl border border-hairline bg-inset p-6 text-center text-xs text-ink-secondary">
+              Nenhum atendente configurado ainda. Clique em &ldquo;+ Novo Atendente&rdquo; para criar o primeiro.
+            </div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {attendants.map((att) => (
+                <div key={att.id} className="rounded-xl border border-hairline bg-inset p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <CorporateBotIcon
+                        name={att.name}
+                        color={att.active ? "blue" : "chrome"}
+                        size={38}
+                      />
+                      <div>
+                        <div className="text-xs font-semibold text-ink">{att.name}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="rounded-md bg-card px-1.5 py-0.5 text-ink-secondary">
+                            {CHANNEL_LABELS[att.channel]}
+                          </span>
+                          <span className="rounded-md bg-card px-1.5 py-0.5 text-ink-secondary">
+                            {DEPT_LABELS[att.department]}
+                          </span>
+                          <span className="rounded-md bg-card px-1.5 py-0.5 text-ink-secondary">
+                            PMARIA: {att.pmariaFolder}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 font-medium ${
+                              att.active
+                                ? "border-success/30 bg-success/15 text-success"
+                                : "border-hairline bg-card text-ink-secondary"
+                            }`}
+                          >
+                            {att.active ? "Ativo" : "Pausado"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleAttendant(att)}
+                        title={att.active ? "Pausar atendente" : "Ativar atendente"}
+                        className={`cursor-pointer rounded-lg border p-1.5 transition ${
+                          att.active
+                            ? "border-success/30 bg-success/15 text-success hover:opacity-80"
+                            : "border-hairline bg-card text-ink-secondary hover:text-ink"
+                        }`}
+                      >
+                        <Power className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAttendant(att)}
+                        title="Remover atendente"
+                        className="cursor-pointer rounded-lg border border-danger/30 bg-danger/10 p-1.5 text-danger transition hover:opacity-80"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="rounded-lg border border-hairline bg-card p-2.5 text-xs text-ink-secondary leading-relaxed">
+                    {att.systemPrompt}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Coluna Esquerda: Inbox Omnichannel */}
@@ -572,6 +849,8 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

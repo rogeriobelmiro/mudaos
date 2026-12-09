@@ -170,13 +170,13 @@ const MUDAOS_NAV_ITEMS: Array<{
   label: string;
   icon: typeof Bot;
 }> = [
-  { id: "agents", label: "Agentes", icon: Bot },
+  { id: "agents", label: "Times & Agentes", icon: Bot },
   { id: "pmaria", label: "Brain PMARIA", icon: Database },
   { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
   { id: "labs", label: "Inovação & AI Ops", icon: Sparkles },
-  { id: "omnichannel", label: "Atendimento & CRM", icon: Headset },
+  { id: "omnichannel", label: "Atendentes & CRM", icon: Headset },
   { id: "growth", label: "Growth & Studio", icon: Rocket },
   { id: "support", label: "Suporte Técnico", icon: LifeBuoy },
 ];
@@ -1290,7 +1290,7 @@ export function MudaOSPanel({
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
                 { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
-                { id: "omnichannel" as const, label: "Atendimento & CRM", icon: Headset },
+                { id: "omnichannel" as const, label: "Atendentes & CRM", icon: Headset },
                 { id: "growth" as const, label: "Growth & Studio", icon: Rocket },
                 { id: "support" as const, label: "Suporte Técnico", icon: LifeBuoy },
                 ...(authUser?.role === "SUPER_ADMIN"
