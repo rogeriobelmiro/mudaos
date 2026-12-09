@@ -43,6 +43,15 @@ import {
   type StudioTemplateType,
 } from "./squados-store.ts";
 import {
+  isWhatsAppProviderId,
+  loadWhatsAppConnectors,
+  maskWhatsAppConnectors,
+  parseInboundWhatsAppWebhook,
+  saveWhatsAppConnector,
+  sendViaWhatsAppConnector,
+  WHATSAPP_PROVIDERS_CATALOG,
+} from "./whatsapp-connectors.ts";
+import {
   BUSINESS_PACKS,
   evaluateShadowResponse,
   loadLabsState,
@@ -105,6 +114,28 @@ function localOrigin(ctx: RouteContext): string {
   const host = ctx.req.headers.host;
   if (host) return `http://${host}`;
   return `http://127.0.0.1:${process.env.OMB_PORT || 8799}`;
+}
+
+async function readWebhookBody(req: RouteContext["req"]): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c) => chunks.push(typeof c === "string" ? Buffer.from(c) : c));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8").trim();
+      if (!raw) return resolve({});
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return resolve(parsed as Record<string, unknown>);
+      } catch {
+        // Fallback to form-urlencoded (e.g. Twilio)
+      }
+      const params = new URLSearchParams(raw);
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of params.entries()) out[k] = v;
+      resolve(out);
+    });
+    req.on("error", () => resolve({}));
+  });
 }
 
 async function dispatchToMudaBot(ctx: RouteContext, botId: string, text: string): Promise<{ ok: boolean; botName: string; detail: string }> {
@@ -1552,7 +1583,14 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!text) return json(res, 400, { error: "Mensagem vazia." });
       const conversation = addOmniMessage(tenantDir, id, { senderRole, senderName, text });
       if (!conversation) return json(res, 404, { error: "Conversa não encontrada." });
-      return json(res, 200, { ok: true, conversation });
+      let delivery: { sent: boolean; provider?: string; error?: string } | undefined;
+      if (senderRole === "human" && conversation.channel === "whatsapp") {
+        const waState = loadWhatsAppConnectors(tenantDir);
+        if (waState.activeProvider) {
+          delivery = await sendViaWhatsAppConnector(tenantDir, conversation.customerContact, text);
+        }
+      }
+      return json(res, 200, { ok: true, conversation, ...(delivery ? { delivery } : {}) });
     }
 
     if (method === "PATCH" && path.startsWith("/api/mudaos/hub/omni/conversations/")) {
@@ -1630,10 +1668,19 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const campaign = hub.campaigns.find((c) => c.id === id);
       if (!campaign) return json(res, 404, { error: "Campanha não encontrada." });
       const labs = loadLabsState(tenantDir);
+      const waState = loadWhatsAppConnectors(tenantDir);
       const updatedRecipients = [];
       for (const r of campaign.recipients) {
         const msg = r.personalizedMessage || buildPersonalizedMessage(campaign.basePrompt, r);
-        if (campaign.channel === "whatsapp" && labs.directCeo.provider !== "none") {
+        if (campaign.channel === "whatsapp" && waState.activeProvider) {
+          const resWa = await sendViaWhatsAppConnector(tenantDir, r.contact, msg);
+          updatedRecipients.push({
+            ...r,
+            personalizedMessage: msg,
+            status: resWa.sent ? ("sent" as const) : ("failed" as const),
+            error: resWa.error,
+          });
+        } else if (campaign.channel === "whatsapp" && labs.directCeo.provider !== "none") {
           const resWa = await sendWhatsAppMessage({ ...labs.directCeo, destination: r.contact }, msg);
           updatedRecipients.push({
             ...r,
@@ -1753,6 +1800,110 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (!email) return json(res, 400, { error: "E-mail obrigatório." });
       const passkeys = removeUserPasskey(tenantDir, email);
       return json(res, 200, { ok: true, passkeys });
+    }
+
+    // --- Conectores WhatsApp (7 provedores pré-configurados + Webhooks) ---
+    if (method === "GET" && path === "/api/mudaos/hub/whatsapp") {
+      const tenantDir = getScopedTenantDir();
+      const masked = maskWhatsAppConnectors(loadWhatsAppConnectors(tenantDir));
+      return json(res, 200, {
+        catalog: WHATSAPP_PROVIDERS_CATALOG,
+        ...masked,
+      });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/hub/whatsapp/") && path.endsWith("/test")) {
+      const tenantDir = getScopedTenantDir();
+      const provider = decodeURIComponent(
+        path.slice("/api/mudaos/hub/whatsapp/".length, -"/test".length),
+      );
+      if (!isWhatsAppProviderId(provider)) {
+        return json(res, 400, { error: "Provedor WhatsApp inválido." });
+      }
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const destination = String(body.destination ?? "").trim();
+      const text = String(body.text ?? "Teste de conexão MudaOS WhatsApp!").trim();
+      if (!destination) return json(res, 400, { error: "Informe o número de destino para testar." });
+      const result = await sendViaWhatsAppConnector(tenantDir, destination, text, provider);
+      return json(res, result.sent ? 200 : 400, { ok: result.sent, ...result });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/hub/whatsapp/")) {
+      const tenantDir = getScopedTenantDir();
+      const provider = decodeURIComponent(path.slice("/api/mudaos/hub/whatsapp/".length));
+      if (!isWhatsAppProviderId(provider)) {
+        return json(res, 400, { error: "Provedor WhatsApp inválido." });
+      }
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const setAsActive = body.setActive === true;
+      const updated = saveWhatsAppConnector(tenantDir, provider, body, setAsActive);
+      const secretCandidates = ["apiKey", "accessToken", "token", "clientToken", "authToken"];
+      for (const sk of secretCandidates) {
+        const val = typeof body[sk] === "string" ? String(body[sk]).trim() : "";
+        if (val && val !== "••••••") {
+          createVaultSecret({
+            name: `WhatsApp ${provider} (${sk})`,
+            category: "APP",
+            providerKey: `whatsapp-${provider}-${sk.toLowerCase()}`,
+            plaintext: val,
+          });
+        }
+      }
+      return json(res, 200, {
+        ok: true,
+        ...maskWhatsAppConnectors(updated),
+      });
+    }
+
+    if (method === "GET" && path === "/api/mudaos/webhooks/whatsapp/cloud_api") {
+      const tenantDir = getScopedTenantDir();
+      const wa = loadWhatsAppConnectors(tenantDir);
+      const expected = wa.providers.cloud_api?.verifyToken?.trim() || "mudaos_verify_token";
+      const mode = url.searchParams.get("hub.mode");
+      const token = url.searchParams.get("hub.verify_token");
+      const challenge = url.searchParams.get("hub.challenge") ?? "";
+      if (mode === "subscribe" && token === expected) {
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.end(challenge);
+        return;
+      }
+      return json(res, 403, { error: "Verify token inválido." });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/webhooks/whatsapp/")) {
+      const tenantDir = getScopedTenantDir();
+      const provider = decodeURIComponent(path.slice("/api/mudaos/webhooks/whatsapp/".length));
+      if (!isWhatsAppProviderId(provider)) {
+        return json(res, 400, { error: "Provedor WhatsApp inválido." });
+      }
+      const body = await readWebhookBody(ctx.req);
+      const parsed = parseInboundWhatsAppWebhook(provider, body);
+      if (!parsed) {
+        return json(res, 200, { ok: true, ignored: true });
+      }
+      const hub = loadSquadHubState(tenantDir);
+      const digits = parsed.from.replace(/\D/g, "");
+      const existing = hub.conversations.find(
+        (c) =>
+          c.channel === "whatsapp" &&
+          c.status !== "resolved" &&
+          c.customerContact.replace(/\D/g, "") === digits,
+      );
+      if (existing) {
+        addOmniMessage(tenantDir, existing.id, {
+          senderRole: "lead",
+          senderName: parsed.name,
+          text: parsed.text,
+        });
+      } else {
+        createOmniConversation(tenantDir, {
+          customerName: parsed.name,
+          customerContact: parsed.from,
+          channel: "whatsapp",
+          initialMessage: parsed.text,
+        });
+      }
+      return json(res, 200, { ok: true, received: parsed });
     }
 
     return json(res, 404, { error: "Endpoint MudaOS não encontrado." });

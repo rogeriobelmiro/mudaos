@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Bot,
   CheckCircle2,
+  Copy,
   Headset,
   MessageSquare,
+  PhoneCall,
   Plus,
   Power,
   Send,
@@ -73,6 +75,22 @@ const PMARIA_FOLDER_OPTIONS = [
   "06_Arquivo",
 ];
 
+interface WhatsAppFieldSpec {
+  key: string;
+  label: string;
+  placeholder: string;
+  secret?: boolean;
+}
+
+interface WhatsAppProviderCatalogItem {
+  id: string;
+  name: string;
+  badge: string;
+  description: string;
+  defaultBaseUrl: string;
+  fields: WhatsAppFieldSpec[];
+}
+
 const CHANNEL_LABELS: Record<OmniChannel, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
@@ -104,7 +122,13 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [conversations, setConversations] = useState<OmniConversation[]>([]);
   const [attendants, setAttendants] = useState<AiAttendant[]>([]);
   const [suggestions, setSuggestions] = useState<PromptSuggestion[]>([]);
-  const [viewMode, setViewMode] = useState<"inbox" | "attendants">("inbox");
+  const [viewMode, setViewMode] = useState<"inbox" | "attendants" | "whatsapp">("inbox");
+  const [waCatalog, setWaCatalog] = useState<WhatsAppProviderCatalogItem[]>([]);
+  const [waActiveProvider, setWaActiveProvider] = useState<string | null>(null);
+  const [waDrafts, setWaDrafts] = useState<Record<string, Record<string, any>>>({});
+  const [waTestDest, setWaTestDest] = useState("");
+  const [waTestMsg, setWaTestMsg] = useState("Olá! Teste de conexão oficial do MudaOS.");
+  const [waError, setWaError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [channelFilter, setChannelFilter] = useState<OmniChannel | "todos">("todos");
   const [quickFilter, setQuickFilter] = useState<"all" | "unread" | "mentions">("all");
@@ -136,6 +160,13 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
         setAttendants(d.hub?.attendants ?? []);
         setSuggestions(d.hub?.promptSuggestions ?? []);
         setSelectedId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? ""));
+      }
+      const waRes = await serverFetch("/api/mudaos/hub/whatsapp");
+      if (waRes.ok) {
+        const wa = await waRes.json();
+        setWaCatalog(Array.isArray(wa.catalog) ? wa.catalog : []);
+        setWaActiveProvider(wa.activeProvider ?? null);
+        setWaDrafts(wa.providers && typeof wa.providers === "object" ? wa.providers : {});
       }
     } finally {
       setLoading(false);
@@ -295,6 +326,47 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
     }
   };
 
+  const handleSaveWhatsApp = async (providerId: string, setActive = false) => {
+    setWaError(null);
+    const payload = { ...(waDrafts[providerId] ?? {}), setActive };
+    const res = await serverFetch(`/api/mudaos/hub/whatsapp/${providerId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setWaActiveProvider(d.activeProvider ?? null);
+      if (d.providers) setWaDrafts(d.providers);
+      setNotice(
+        setActive
+          ? `Conector "${providerId}" salvo e definido como canal principal!`
+          : `Configuração de "${providerId}" salva e protegida no Cofre AES-256.`,
+      );
+    } else {
+      setWaError(d.error || "Erro ao salvar conector WhatsApp.");
+    }
+  };
+
+  const handleTestWhatsApp = async (providerId: string) => {
+    setWaError(null);
+    if (!waTestDest.trim()) {
+      setWaError("Informe um número de WhatsApp destino para testar (ex: 5511999999999).");
+      return;
+    }
+    const res = await serverFetch(`/api/mudaos/hub/whatsapp/${providerId}/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ destination: waTestDest.trim(), text: waTestMsg.trim() }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.sent) {
+      setNotice(`Mensagem de teste enviada com sucesso via ${providerId}!`);
+    } else {
+      setWaError(d.error || `Falha no envio via ${providerId}.`);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {notice && (
@@ -302,10 +374,15 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
           {notice}
         </div>
       )}
+      {waError && (
+        <div className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+          {waError}
+        </div>
+      )}
 
-      {/* Sub-abas: Inbox & CRM | Atendentes de IA */}
+      {/* Sub-abas: Inbox & CRM | Atendentes de IA | Canais WhatsApp */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setViewMode("inbox")}
@@ -330,10 +407,168 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
             <Bot className="h-3.5 w-3.5" />
             Atendentes de IA ({attendants.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("whatsapp")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition ${
+              viewMode === "whatsapp"
+                ? "border-accent-border bg-accent text-accent-ink shadow-sm"
+                : "border-hairline bg-card text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+            }`}
+          >
+            <PhoneCall className="h-3.5 w-3.5" />
+            Canais WhatsApp ({waCatalog.length})
+            {waActiveProvider && (
+              <span className="ml-1 rounded-full bg-success/20 px-1.5 py-0.5 text-[10px] text-success">
+                {waActiveProvider}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      {viewMode === "attendants" ? (
+      {viewMode === "whatsapp" ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">
+                  Conectores WhatsApp Pré-Configurados (Mercado &amp; API Oficial)
+                </h3>
+                <p className="text-xs text-ink-secondary">
+                  Escolha seu provedor (Meta Cloud API, Evolution, Z-API, UAZAPI, WAHA, Twilio ou Webhook). Todas as respostas do CRM e Campanhas usam o canal principal ativo.
+                </p>
+              </div>
+              {waActiveProvider && (
+                <span className="rounded-full border border-success/30 bg-success/15 px-3 py-1 text-xs font-medium text-success">
+                  Canal Principal: {waActiveProvider}
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-hairline bg-inset p-3">
+              <input
+                value={waTestDest}
+                onChange={(e) => setWaTestDest(e.target.value)}
+                placeholder="Número para teste (ex: 5511999999999)"
+                className="rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+              />
+              <input
+                value={waTestMsg}
+                onChange={(e) => setWaTestMsg(e.target.value)}
+                placeholder="Mensagem de teste"
+                className="sm:col-span-2 rounded-xl border border-hairline bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {waCatalog.map((prov) => {
+              const draft = waDrafts[prov.id] ?? {};
+              const isPrincipal = waActiveProvider === prov.id;
+              const webhookUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/api/mudaos/webhooks/whatsapp/${prov.id}`;
+              return (
+                <div
+                  key={prov.id}
+                  className={`rounded-2xl border p-5 space-y-3 ${
+                    isPrincipal ? "border-accent-border bg-card shadow-sm" : "border-hairline bg-card"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-semibold text-ink">{prov.name}</h4>
+                        <span className="rounded-full border border-hairline bg-inset px-2 py-0.5 text-[10px] text-ink-secondary">
+                          {prov.badge}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-ink-secondary">{prov.description}</p>
+                    </div>
+                    {isPrincipal && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-[10px] font-medium text-success">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Principal
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {prov.fields.map((f) => (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] text-ink-secondary">{f.label}</label>
+                        <input
+                          type={f.secret ? "password" : "text"}
+                          value={String(draft[f.key] ?? "")}
+                          onChange={(e) =>
+                            setWaDrafts((prev) => ({
+                              ...prev,
+                              [prov.id]: { ...(prev[prov.id] ?? {}), [f.key]: e.target.value },
+                            }))
+                          }
+                          placeholder={f.placeholder}
+                          className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">
+                      Webhook de Entrada (cole no painel do provedor)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={webhookUrl}
+                        className="flex-1 rounded-xl border border-hairline bg-inset px-3 py-1.5 font-mono text-[11px] text-ink-secondary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(webhookUrl);
+                          setNotice(`Webhook de ${prov.name} copiado!`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-hairline bg-control px-2.5 py-1.5 text-[11px] text-ink hover:bg-ink/[0.06] transition"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveWhatsApp(prov.id, false)}
+                      className="cursor-pointer rounded-xl bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+                    >
+                      Salvar Conector
+                    </button>
+                    {!isPrincipal && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveWhatsApp(prov.id, true)}
+                        className="cursor-pointer rounded-xl border border-accent-border bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent-text transition hover:bg-accent/25"
+                      >
+                        Definir como Principal
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleTestWhatsApp(prov.id)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-hairline bg-control px-3 py-1.5 text-xs text-ink hover:bg-ink/[0.06] transition"
+                    >
+                      <Send className="h-3 w-3" />
+                      Testar Envio
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : viewMode === "attendants" ? (
         <div className="rounded-2xl border border-hairline bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
