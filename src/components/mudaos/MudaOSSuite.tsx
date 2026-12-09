@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Headset,
   Layers,
   LifeBuoy,
   Loader2,
@@ -19,6 +20,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Rocket,
   Save,
   Search,
   Send,
@@ -41,6 +43,8 @@ import {
 } from "./MudaOSAuthAndSaas";
 import { MudaOSLabsPanel } from "./MudaOSLabsPanel";
 import { MudaOSSupportPanel } from "./MudaOSSupportPanel";
+import { MudaOSOmnichannelPanel } from "./MudaOSOmnichannelPanel";
+import { MudaOSGrowthHubPanel } from "./MudaOSGrowthHubPanel";
 import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
@@ -158,7 +162,7 @@ function normalizePmariaFolder(folderPath: string): string {
   return folderPath;
 }
 
-type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "support" | "saas";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "omnichannel" | "growth" | "support" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
 const MUDAOS_NAV_ITEMS: Array<{
@@ -172,6 +176,8 @@ const MUDAOS_NAV_ITEMS: Array<{
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
   { id: "labs", label: "Inovação & AI Ops", icon: Sparkles },
+  { id: "omnichannel", label: "Atendimento & CRM", icon: Headset },
+  { id: "growth", label: "Growth & Studio", icon: Rocket },
   { id: "support", label: "Suporte Técnico", icon: LifeBuoy },
 ];
 
@@ -1284,6 +1290,8 @@ export function MudaOSPanel({
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
                 { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
+                { id: "omnichannel" as const, label: "Atendimento & CRM", icon: Headset },
+                { id: "growth" as const, label: "Growth & Studio", icon: Rocket },
                 { id: "support" as const, label: "Suporte Técnico", icon: LifeBuoy },
                 ...(authUser?.role === "SUPER_ADMIN"
                   ? [{ id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
@@ -2691,6 +2699,9 @@ export function MudaOSPanel({
                   </div>
                 </div>
               )}
+
+              {tab === "omnichannel" && <MudaOSOmnichannelPanel userName={authUser?.name} />}
+              {tab === "growth" && <MudaOSGrowthHubPanel userEmail={authUser?.email} />}
 
               {tab === "saas" && authUser?.role === "SUPER_ADMIN" && (
                 <div className="space-y-5">

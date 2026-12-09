@@ -19,6 +19,27 @@ import {
   type SupportStatus,
 } from "./support.ts";
 import {
+  addOmniMessage,
+  buildPersonalizedMessage,
+  createCampaign,
+  createMeetingMinute,
+  createOmniConversation,
+  evaluateConversationForLearning,
+  generateStudioArtifact,
+  loadSquadHubState,
+  markCampaignSent,
+  removeUserPasskey,
+  SAAS_CONNECTORS_CATALOG,
+  saveUserPasskey,
+  setConnectorState,
+  updateOmniConversation,
+  updatePromptSuggestion,
+  type OmniChannel,
+  type OmniDepartment,
+  type OmniStatus,
+  type StudioTemplateType,
+} from "./squados-store.ts";
+import {
   BUSINESS_PACKS,
   evaluateShadowResponse,
   loadLabsState,
@@ -1393,6 +1414,237 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       });
       if (!dispatch.ok) return json(res, 502, { error: dispatch.detail, watcher: updated });
       return json(res, 200, { ok: true, watcher: updated, detail: dispatch.detail });
+    }
+
+    // --- SquadOS Parity Hub (/api/mudaos/hub/*) ---
+    if (method === "GET" && path === "/api/mudaos/hub/overview") {
+      return json(res, 200, {
+        hub: loadSquadHubState(mudaosDir),
+        catalog: SAAS_CONNECTORS_CATALOG,
+      });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/omni/conversations") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const customerName = String(body.customerName ?? "").trim();
+      const customerContact = String(body.customerContact ?? "").trim();
+      const initialMessage = String(body.initialMessage ?? "").trim();
+      const channel = (["whatsapp", "instagram", "webchat"].includes(String(body.channel))
+        ? String(body.channel)
+        : "whatsapp") as OmniChannel;
+      if (!customerName || !initialMessage) {
+        return json(res, 400, { error: "Informe nome do cliente e mensagem inicial." });
+      }
+      const conversation = createOmniConversation(mudaosDir, {
+        customerName,
+        customerContact: customerContact || "Sem contato",
+        channel,
+        initialMessage,
+      });
+      return json(res, 201, { ok: true, conversation });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/hub/omni/conversations/") && path.endsWith("/messages")) {
+      const id = decodeURIComponent(
+        path.slice("/api/mudaos/hub/omni/conversations/".length, -"/messages".length),
+      );
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const text = String(body.text ?? "").trim();
+      const senderRole = body.senderRole === "lead" || body.senderRole === "bot" ? body.senderRole : "human";
+      const senderName = String(body.senderName ?? (senderRole === "human" ? actorLabel(ctx) : "Agente IA")).trim();
+      if (!text) return json(res, 400, { error: "Mensagem vazia." });
+      const conversation = addOmniMessage(mudaosDir, id, { senderRole, senderName, text });
+      if (!conversation) return json(res, 404, { error: "Conversa não encontrada." });
+      return json(res, 200, { ok: true, conversation });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/hub/omni/conversations/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/omni/conversations/".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const status = body.status ? (String(body.status) as OmniStatus) : undefined;
+      const department = body.department ? (String(body.department) as OmniDepartment) : undefined;
+      const assignedHuman = body.assignedHuman !== undefined ? String(body.assignedHuman) : undefined;
+      const unreadCount = typeof body.unreadCount === "number" ? body.unreadCount : undefined;
+      const conversation = updateOmniConversation(mudaosDir, id, {
+        status,
+        department,
+        assignedHuman,
+        unreadCount,
+      });
+      if (!conversation) return json(res, 404, { error: "Conversa não encontrada." });
+      return json(res, 200, { ok: true, conversation });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/learning/evaluate") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const conversationId = String(body.conversationId ?? "").trim();
+      const suggestion = evaluateConversationForLearning(mudaosDir, conversationId);
+      if (!suggestion) return json(res, 404, { error: "Conversa não encontrada para avaliação." });
+      return json(res, 201, { ok: true, suggestion });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/mudaos/hub/learning/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/learning/".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const status = body.status === "applied" ? "applied" : "dismissed";
+      const suggestion = updatePromptSuggestion(mudaosDir, id, status);
+      if (!suggestion) return json(res, 404, { error: "Sugestão não encontrada." });
+      if (status === "applied") {
+        upsertPmariaEntry({
+          kind: "COMPANY",
+          folderPath: "02_Memoria",
+          title: `Auto-Learning (${suggestion.department}): Regra Aplicada`,
+          content: `Lacuna detectada: ${suggestion.gapDetected}\n\nRegra incorporada ao agente: ${suggestion.suggestedRule}`,
+          tags: ["auto-learning", suggestion.department],
+          sourceType: "AGENT_REPORT",
+        });
+      }
+      return json(res, 200, { ok: true, suggestion });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/campaigns") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const name = String(body.name ?? "").trim();
+      const channel = body.channel === "email" ? "email" : "whatsapp";
+      const basePrompt = String(body.basePrompt ?? "").trim();
+      const rawRecipients = Array.isArray(body.recipients) ? body.recipients : [];
+      const recipients = rawRecipients
+        .map((r: any) => ({
+          name: String(r?.name ?? "").trim(),
+          contact: String(r?.contact ?? "").trim(),
+          context: r?.context ? String(r.context).trim() : undefined,
+        }))
+        .filter((r) => r.name && r.contact);
+      if (!name || !basePrompt || recipients.length === 0) {
+        return json(res, 400, { error: "Informe nome da campanha, mensagem base e ao menos 1 destinatário." });
+      }
+      const campaign = createCampaign(mudaosDir, { name, channel, basePrompt, recipients });
+      return json(res, 201, { ok: true, campaign });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/hub/campaigns/") && path.endsWith("/send")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/campaigns/".length, -"/send".length));
+      const hub = loadSquadHubState(mudaosDir);
+      const campaign = hub.campaigns.find((c) => c.id === id);
+      if (!campaign) return json(res, 404, { error: "Campanha não encontrada." });
+      const labs = loadLabsState(mudaosDir);
+      const updatedRecipients = [];
+      for (const r of campaign.recipients) {
+        const msg = r.personalizedMessage || buildPersonalizedMessage(campaign.basePrompt, r);
+        if (campaign.channel === "whatsapp" && labs.directCeo.provider !== "none") {
+          const resWa = await sendWhatsAppMessage({ ...labs.directCeo, destination: r.contact }, msg);
+          updatedRecipients.push({
+            ...r,
+            personalizedMessage: msg,
+            status: resWa.sent ? ("sent" as const) : ("failed" as const),
+            error: resWa.error,
+          });
+        } else {
+          updatedRecipients.push({ ...r, personalizedMessage: msg, status: "sent" as const });
+        }
+      }
+      const updated = markCampaignSent(mudaosDir, id, updatedRecipients);
+      return json(res, 200, { ok: true, campaign: updated });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/meetings") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      const transcript = String(body.transcript ?? "").trim();
+      const participants = Array.isArray(body.participants)
+        ? body.participants.map(String)
+        : String(body.participants ?? "")
+            .split(",")
+            .map((p) => p.trim())
+            .filter(Boolean);
+      if (!title || !transcript) {
+        return json(res, 400, { error: "Informe título e transcrição da reunião." });
+      }
+      const minute = createMeetingMinute(mudaosDir, { title, participants, transcript });
+      upsertPmariaEntry({
+        kind: "COMPANY",
+        folderPath: "01_Projetos",
+        title: `Ata de Reunião: ${minute.title}`,
+        content: `Participantes: ${minute.participants.join(", ") || "Equipe"}\n\nResumo:\n${minute.summary}\n\nPróximas Ações:\n${minute.actionItems.map((a) => `- ${a}`).join("\n")}`,
+        tags: ["ata-reuniao", "reuniao"],
+        sourceType: "AGENT_REPORT",
+      });
+      return json(res, 201, { ok: true, minute });
+    }
+
+    if (method === "POST" && path.startsWith("/api/mudaos/hub/connectors/") && path.endsWith("/connect")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/connectors/".length, -"/connect".length));
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const accountLabel = String(body.accountLabel ?? "Conta Conectada").trim();
+      const endpointUrl = body.endpointUrl ? String(body.endpointUrl).trim() : undefined;
+      const secretValue = body.secretValue ? String(body.secretValue).trim() : "";
+      let vaultSecretKey: string | undefined;
+      if (secretValue) {
+        vaultSecretKey = `connector-${id}`;
+        createVaultSecret({
+          name: `Conector ${id} (${accountLabel})`,
+          category: "APP",
+          providerKey: vaultSecretKey,
+          plaintext: secretValue,
+        });
+      }
+      const connectors = setConnectorState(mudaosDir, id, {
+        connectorId: id,
+        connected: true,
+        accountLabel,
+        endpointUrl,
+        vaultSecretKey,
+        updatedAt: new Date().toISOString(),
+      });
+      return json(res, 200, { ok: true, connectors });
+    }
+
+    if (method === "DELETE" && path.startsWith("/api/mudaos/hub/connectors/")) {
+      const id = decodeURIComponent(path.slice("/api/mudaos/hub/connectors/".length));
+      const connectors = setConnectorState(mudaosDir, id, null);
+      return json(res, 200, { ok: true, connectors });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/studio/generate") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      const prompt = String(body.prompt ?? "").trim();
+      const templateType = (["landing_page", "web_app", "spreadsheet_csv", "proposal_doc"].includes(
+        String(body.templateType),
+      )
+        ? String(body.templateType)
+        : "landing_page") as StudioTemplateType;
+      if (!title || !prompt) {
+        return json(res, 400, { error: "Informe título e briefing para gerar no Studio." });
+      }
+      const artifact = generateStudioArtifact(mudaosDir, { templateType, title, prompt });
+      if (body.saveToPmaria) {
+        upsertPmariaEntry({
+          kind: "COMPANY",
+          folderPath: "04_Recursos",
+          title: `Studio (${templateType}): ${artifact.title}`,
+          content: artifact.outputContent,
+          tags: ["studio", templateType],
+          sourceType: "AGENT_REPORT",
+        });
+      }
+      return json(res, 201, { ok: true, artifact });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/hub/biometrics/register") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const email = String(getAuthUser()?.email ?? body.email ?? "usuario@mudaos.local").trim();
+      const credentialId = String(body.credentialId ?? `passkey_${randomUUID().slice(0, 12)}`).trim();
+      const deviceLabel = String(body.deviceLabel ?? "Dispositivo Mobile / Biometria").trim();
+      const passkeys = saveUserPasskey(mudaosDir, { email, credentialId, deviceLabel });
+      return json(res, 201, { ok: true, passkeys });
+    }
+
+    if (method === "DELETE" && path === "/api/mudaos/hub/biometrics") {
+      const email = String(getAuthUser()?.email ?? url.searchParams.get("email") ?? "").trim();
+      if (!email) return json(res, 400, { error: "E-mail obrigatório." });
+      const passkeys = removeUserPasskey(mudaosDir, email);
+      return json(res, 200, { ok: true, passkeys });
     }
 
     return json(res, 404, { error: "Endpoint MudaOS não encontrado." });
