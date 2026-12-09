@@ -8,7 +8,8 @@ const execFileAsync = promisify(execFile);
 import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
-import { getPostgresStatus, syncSaasToPostgres, syncTenantToPostgres } from "./pg-tenant.ts";
+import { syncAllMudaosToPostgres } from "./pg-sync.ts";
+import { getPostgresStatus, syncTenantToPostgres } from "./pg-tenant.ts";
 import {
   addSupportMessage,
   createSupportTicket,
@@ -439,33 +440,8 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/postgres/sync") {
-      const reg = getTenantRegistry();
-      const active = reg.tenants.find((t) => t.id === reg.activeTenantId) ?? reg.tenants[0]!;
-      const company = getCompany();
-      const pgSync = await syncTenantToPostgres({
-        tenant: active,
-        company: company as unknown as Record<string, unknown>,
-        members: company.members ?? [],
-        counts: {
-          pmaria: getPmaria().entries.length,
-          vault: listVaultSecrets().length,
-          library: listLibraryItems().length,
-          watchers: listWatchers().length,
-        },
-      });
-      const mudaosDir = join(process.cwd(), ".mudaos");
-      const saas = loadAuthSaasState(mudaosDir, active.id, active.name);
-      const saasSync = await syncSaasToPostgres({
-        users: saas.users,
-        subscriptions: saas.subscriptions,
-        config: saas.config as unknown as Record<string, unknown>,
-      });
-      return json(res, pgSync.synced && saasSync.synced ? 200 : 502, {
-        ...pgSync,
-        saasSynced: saasSync.synced,
-        ...(saasSync.error ? { saasError: saasSync.error } : {}),
-        postgres: getPostgresStatus(),
-      });
+      const result = await syncAllMudaosToPostgres(join(process.cwd(), ".mudaos"));
+      return json(res, result.synced ? 200 : 502, result);
     }
 
     // --- Auth, Captcha, SaaS & Hotmart ---

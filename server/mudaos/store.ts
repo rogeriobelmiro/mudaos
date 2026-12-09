@@ -212,12 +212,51 @@ export function createOrSwitchTenant(input: { id?: string; name?: string; plan?:
 }
 
 export function getTenantDataDir(tenantId?: string | null): string {
-  if (tenantId && tenantId !== "default") {
+  if (tenantId === "default") {
+    return rootMudaosDir();
+  }
+  if (tenantId) {
     const dir = join(rootMudaosDir(), "tenants", tenantId);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     return dir;
   }
   return mudaosDir();
+}
+
+function readJsonSafe<T>(file: string, fallback: () => T): T {
+  if (!existsSync(file)) return fallback();
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T;
+  } catch {
+    return fallback();
+  }
+}
+
+export function readTenantSnapshotData(tenantId: string): {
+  company: MudaCompany;
+  pmaria: PmariaState;
+  counts: { pmaria: number; vault: number; library: number; watchers: number };
+} {
+  const dir = getTenantDataDir(tenantId);
+  const company = readJsonSafe<MudaCompany>(join(dir, "company.json"), defaultCompany);
+  const pmaria = readJsonSafe<PmariaState>(join(dir, "pmaria.json"), defaultPmaria);
+  pmaria.entries = (pmaria.entries ?? []).map((entry) => {
+    const source = entry.relativePath || entry.folderPath;
+    return source ? { ...entry, folderPath: inferPmariaFolder(source) } : entry;
+  });
+  const vault = readJsonSafe<unknown[]>(join(dir, "vault.json"), () => []);
+  const library = readJsonSafe<unknown[]>(join(dir, "library.json"), () => []);
+  const watchers = readJsonSafe<unknown[]>(join(dir, "watchers.json"), () => []);
+  return {
+    company,
+    pmaria,
+    counts: {
+      pmaria: pmaria.entries.length,
+      vault: Array.isArray(vault) ? vault.length : 0,
+      library: Array.isArray(library) ? library.length : 0,
+      watchers: Array.isArray(watchers) ? watchers.length : 0,
+    },
+  };
 }
 
 export function initBlankTenantCompany(tenantId: string, companyName: string, plan: string): void {
