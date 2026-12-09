@@ -35,6 +35,18 @@ export function relayLink(): ServerLink | null {
 /** The server's own routes: `/api`, and the environment descriptor that says what this server is. */
 const API = /^\/(?:api(?:[/?#]|$)|\.well-known\/openmausbot\/environment(?:[?#]|$))/;
 
+function remoteApiBase(): string {
+  const raw = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL;
+  return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+}
+
+function resolveRemoteApiUrl(path: string): string {
+  const base = remoteApiBase();
+  if (!base) return path;
+  if (API.test(path)) return `${base}${path}`;
+  return path;
+}
+
 /** `path` as a request to this page's own server routes (API): a root path, or an absolute URL on this page's origin
  * (some links are built from `location`); null for anything else. */
 function ownApiPath(path: string): string | null {
@@ -57,7 +69,10 @@ export async function serverFetch(path: string, init?: RequestInit): Promise<Res
   const current = link;
   const own = current ? ownApiPath(path) : null;
   // Called as the caller called it: with no options when it gave none.
-  if (!current || own === null) return init ? fetch(path, init) : fetch(path);
+  if (!current || own === null) {
+    const target = resolveRemoteApiUrl(path);
+    return init ? fetch(target, init) : fetch(target);
+  }
   // A Request turns any body fetch takes (FormData, Blob, URLSearchParams…) into bytes and gives it its content type.
   const request = new Request(new URL(own, "http://relay.invalid"), { ...init, signal: undefined });
   const body = request.method === "GET" || request.method === "HEAD" ? null : new Uint8Array(await request.arrayBuffer());

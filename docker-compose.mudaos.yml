@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mudaos
+      POSTGRES_USER: mudaos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mudaos_secret}
+    volumes:
+      - mudaos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mudaos -d mudaos"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mudaos-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.mudaos
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8799}:8799"
+    environment:
+      PORT: "8799"
+      OMB_PORT: "8798"
+      OMB_DEV_TRUST_LOCAL_BROWSER: "1"
+      MUDAOS_DATA_DIR: /data/.mudaos
+      DATABASE_URL: postgresql://mudaos:${POSTGRES_PASSWORD:-mudaos_secret}@postgres:5432/mudaos
+      MUDAOS_CORS_ORIGIN: ${MUDAOS_CORS_ORIGIN:-*}
+    volumes:
+      - mudaos_data:/data
+
+volumes:
+  mudaos_pgdata:
+  mudaos_data:

@@ -173,6 +173,22 @@ function activeMemberEmail(ctx: RouteContext): string {
 
 export const mudaosRoutes: RouteHandler = async (ctx) => {
   const { path, method, res, json, readBody, url } = ctx;
+  if (path.startsWith("/api")) {
+    const origin = process.env.MUDAOS_CORS_ORIGIN?.trim() || String(ctx.req.headers.origin ?? "*");
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-MudaOS-Token, X-MudaOS-Member",
+    );
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    if (method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+  }
   if (!path.startsWith("/api/mudaos")) return PASS;
 
   try {

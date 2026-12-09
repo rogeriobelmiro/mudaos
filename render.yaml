@@ -1,0 +1,28 @@
+databases:
+  - name: mudaos-db
+    databaseName: mudaos
+    user: mudaos
+    plan: free
+
+services:
+  - type: web
+    name: mudaos-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.mudaos
+    plan: starter
+    healthCheckPath: /api/mudaos/auth/captcha
+    envVars:
+      - key: OMB_PORT
+        value: "8798"
+      - key: OMB_DEV_TRUST_LOCAL_BROWSER
+        value: "1"
+      - key: MUDAOS_DATA_DIR
+        value: /data/.mudaos
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mudaos-db
+          property: connectionString
+    disk:
+      name: mudaos-data
+      mountPath: /data
+      sizeGB: 5
