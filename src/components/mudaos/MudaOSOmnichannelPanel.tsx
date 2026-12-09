@@ -178,6 +178,37 @@ const DEFAULT_WHATSAPP_CATALOG: WhatsAppProviderCatalogItem[] = [
   },
 ];
 
+interface HumanizedFlowConfig {
+  enabled: boolean;
+  autoReplyWebhook: boolean;
+  splitMessages: boolean;
+  maxChunkChars: number;
+  typingDelayMs: number;
+  chunkDelayMs: number;
+  debounceSeconds: number;
+  humanizedPrompt: string;
+}
+
+const DEFAULT_HUMANIZED_PROMPT_UI = `Você é um(a) atendente humano(a) especialista da empresa no WhatsApp.
+Regras de atendimento humanizado (estilo fluxo n8n):
+1. Fale como uma pessoa real no WhatsApp: frases curtas, tom natural, acolhedor e direto (use "Oi!", "Tudo bem?", "Perfeito!", "Claro!").
+2. NUNCA use formatação robótica (sem listas numeradas longas, sem **negrito** excessivo, sem ### títulos ou blocos de texto gigantes).
+3. Faça NO MÁXIMO 1 pergunta por vez para não sobrecarregar o cliente.
+4. Responda usando os dados reais da empresa (Brain PMARIA) e nunca invente preços, prazos ou links.
+5. Se o cliente enviar várias mensagens seguidas, considere o contexto completo antes de responder.
+6. Em casos de reclamação grave, pedido de desconto fora da política ou solicitação explícita de falar com alguém da equipe, transfira imediatamente para o atendimento humano com empatia.`;
+
+const DEFAULT_HUMANIZED_FLOW_UI: HumanizedFlowConfig = {
+  enabled: true,
+  autoReplyWebhook: true,
+  splitMessages: true,
+  maxChunkChars: 240,
+  typingDelayMs: 1800,
+  chunkDelayMs: 1200,
+  debounceSeconds: 6,
+  humanizedPrompt: DEFAULT_HUMANIZED_PROMPT_UI,
+};
+
 const DEFAULT_WHATSAPP_DRAFTS: Record<string, Record<string, string>> = {
   cloud_api: { baseUrl: "https://graph.facebook.com/v20.0", verifyToken: "mudaos_verify_token" },
   evolution: { baseUrl: "https://evo.seudominio.com", instanceName: "mudaos" },
@@ -223,6 +254,7 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [waCatalog, setWaCatalog] = useState<WhatsAppProviderCatalogItem[]>(DEFAULT_WHATSAPP_CATALOG);
   const [waActiveProvider, setWaActiveProvider] = useState<string | null>(null);
   const [waDrafts, setWaDrafts] = useState<Record<string, Record<string, any>>>(DEFAULT_WHATSAPP_DRAFTS);
+  const [humanizedFlow, setHumanizedFlow] = useState<HumanizedFlowConfig>(DEFAULT_HUMANIZED_FLOW_UI);
   const [waBackendOffline, setWaBackendOffline] = useState(false);
   const [waTestDest, setWaTestDest] = useState("");
   const [waTestMsg, setWaTestMsg] = useState("Olá! Teste de conexão oficial do MudaOS.");
@@ -245,7 +277,9 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
   const [attChannel, setAttChannel] = useState<OmniChannel>("whatsapp");
   const [attDept, setAttDept] = useState<OmniDepartment>("vendas");
   const [attFolder, setAttFolder] = useState("03_Areas");
-  const [attPrompt, setAttPrompt] = useState("");
+  const [attPrompt, setAttPrompt] = useState(
+    "Fale como um humano no WhatsApp: frases curtas, tom amigável, sem markdown ou listas longas. Faça 1 pergunta por vez e consulte a pasta vinculada do PMARIA.",
+  );
 
   const loadHub = useCallback(async () => {
     setLoading(true);
@@ -269,6 +303,9 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
         setWaActiveProvider(wa.activeProvider ?? null);
         if (wa.providers && typeof wa.providers === "object") {
           setWaDrafts(wa.providers);
+        }
+        if (wa.humanizedFlow && typeof wa.humanizedFlow === "object") {
+          setHumanizedFlow((prev) => ({ ...prev, ...wa.humanizedFlow }));
         }
       } else {
         setWaBackendOffline(true);
@@ -472,6 +509,22 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
     }
   };
 
+  const handleSaveHumanizedFlow = async () => {
+    setWaError(null);
+    const res = await serverFetch("/api/mudaos/hub/whatsapp/humanized-flow", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(humanizedFlow),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (d.humanizedFlow) setHumanizedFlow((prev) => ({ ...prev, ...d.humanizedFlow }));
+      setNotice("Fluxo Humanizado (estilo n8n) salvo com sucesso!");
+    } else {
+      setWaError(d.error || "Erro ao salvar Fluxo Humanizado.");
+    }
+  };
+
   return (
     <div className="space-y-5">
       {notice && (
@@ -580,6 +633,132 @@ export function MudaOSOmnichannelPanel({ userName }: { userName?: string }) {
               >
                 <Send className="h-3.5 w-3.5" />
                 Testar Canal Principal
+              </button>
+            </div>
+          </div>
+
+          {/* Fluxo Humanizado estilo n8n */}
+          <div className="rounded-2xl border border-hairline bg-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">
+                  Fluxo de Atendimento Humanizado (Estilo n8n · Nativo)
+                </h3>
+                <p className="text-xs text-ink-secondary">
+                  Simula digitação real (&ldquo;digitando...&rdquo; na Evolution), divide respostas longas em balões curtos de WhatsApp e aplica o prompt humanizado pronto abaixo.
+                </p>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  humanizedFlow.enabled
+                    ? "border-success/30 bg-success/15 text-success"
+                    : "border-hairline bg-inset text-ink-secondary"
+                }`}
+              >
+                {humanizedFlow.enabled ? "Humanização Ativa" : "Desativada"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-xs text-ink">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={humanizedFlow.enabled}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, enabled: e.target.checked }))}
+                />
+                Ativar Atendimento Humanizado
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={humanizedFlow.autoReplyWebhook}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, autoReplyWebhook: e.target.checked }))}
+                />
+                Responder Automaticamente no Webhook
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={humanizedFlow.splitMessages}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, splitMessages: e.target.checked }))}
+                />
+                Quebrar em Balões Curtos (WhatsApp)
+              </label>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Delay &ldquo;Digitando...&rdquo; (ms)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={8000}
+                  value={humanizedFlow.typingDelayMs}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, typingDelayMs: Number(e.target.value) }))}
+                  className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Intervalo entre Balões (ms)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={6000}
+                  value={humanizedFlow.chunkDelayMs}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, chunkDelayMs: Number(e.target.value) }))}
+                  className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Agrupamento / Debounce (s)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={humanizedFlow.debounceSeconds}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, debounceSeconds: Number(e.target.value) }))}
+                  className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Máx. caracteres por balão</label>
+                <input
+                  type="number"
+                  min={80}
+                  max={1000}
+                  value={humanizedFlow.maxChunkChars}
+                  onChange={(e) => setHumanizedFlow((p) => ({ ...p, maxChunkChars: Number(e.target.value) }))}
+                  className="w-full rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] text-ink-secondary">
+                Prompt Base Humanizado (já pronto para Evolution, Cloud API, Z-API, UAZAPI, WAHA e Twilio)
+              </label>
+              <textarea
+                rows={5}
+                value={humanizedFlow.humanizedPrompt}
+                onChange={(e) => setHumanizedFlow((p) => ({ ...p, humanizedPrompt: e.target.value }))}
+                className="w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-xs text-ink outline-none focus:border-focus transition"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSaveHumanizedFlow()}
+                className="cursor-pointer rounded-xl bg-accent px-4 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90 active:opacity-80"
+              >
+                Salvar Fluxo Humanizado
+              </button>
+              <button
+                type="button"
+                onClick={() => setHumanizedFlow((p) => ({ ...p, humanizedPrompt: DEFAULT_HUMANIZED_PROMPT_UI }))}
+                className="cursor-pointer rounded-xl border border-hairline bg-control px-3.5 py-1.5 text-xs text-ink hover:bg-ink/[0.06] transition"
+              >
+                Restaurar Prompt Padrão
               </button>
             </div>
           </div>

@@ -258,7 +258,8 @@ function defaultHubState(blank = false): SquadHubState {
         department: "vendas",
         channel: "whatsapp",
         pmariaFolder: "03_Areas",
-        systemPrompt: "Recepcione leads de vendas, qualifique volume de usuários e apresente condições do plano anual.",
+        systemPrompt:
+          "Converse como um consultor humano no WhatsApp: frases curtas, tom amigável, sem markdown ou listas longas. Faça 1 pergunta por vez para entender a necessidade antes de enviar proposta.",
         active: true,
         createdAt: now,
         updatedAt: now,
@@ -269,7 +270,8 @@ function defaultHubState(blank = false): SquadHubState {
         department: "suporte",
         channel: "instagram",
         pmariaFolder: "04_Recursos",
-        systemPrompt: "Tire dúvidas operacionais consultando os playbooks do PMARIA e transfira para humano se houver bug crítico.",
+        systemPrompt:
+          "Atenda de forma acolhedora e objetiva em balões curtos, consultando os playbooks do PMARIA. Se for algo crítico ou o cliente pedir, passe imediatamente para um especialista humano.",
         active: true,
         createdAt: now,
         updatedAt: now,
@@ -342,6 +344,38 @@ function departmentLabel(dept: OmniDepartment): string {
   return labels[dept];
 }
 
+export function generateHumanizedReply(
+  attendant: AiAttendant | undefined,
+  customerName: string,
+  message: string,
+  department: OmniDepartment,
+  pmariaHints?: string[],
+): string {
+  const firstName = customerName.trim().split(/\s+/)[0] || "por aqui";
+  const hint = pmariaHints && pmariaHints.length > 0 ? pmariaHints[0]!.trim() : "";
+
+  if (department === "vendas") {
+    return hint
+      ? `Oi ${firstName}! Tudo bem?\nJá dei uma olhada no que você precisa aqui (${hint}).\nMe conta só quantas pessoas vão usar no dia a dia para eu te passar o melhor caminho?`
+      : `Oi ${firstName}! Tudo bem?\nQue bom falar com você! Vi sua mensagem sobre planos e valores.\nPara eu te ajudar certinho, me conta rapidinho qual é o tamanho da sua equipe hoje?`;
+  }
+  if (department === "suporte") {
+    return hint
+      ? `Oi ${firstName}! Sinto muito pelo transtorno.\nJá conferi nossa base de suporte sobre isso (${hint}).\nPode me confirmar se o problema continua acontecendo agora?`
+      : `Oi ${firstName}! Tudo bem? Já recebi seu pedido de ajuda.\nPara eu agilizar por aqui, me diz em qual tela ou passo exatamente isso aconteceu?`;
+  }
+  if (department === "financeiro") {
+    return `Oi ${firstName}, tudo certo?\nJá encaminhei seu pedido para conferir a parte financeira por aqui.\nVocê prefere receber a atualização por aqui mesmo no WhatsApp ou por e-mail?`;
+  }
+  if (department === "cs") {
+    return `Oi ${firstName}! Tudo bem?\nQue ótimo ter você por aqui. Já estou acompanhando sua solicitação com nosso time.\nTem mais algum detalhe que você queira ajustar hoje?`;
+  }
+  const rolePrefix = attendant ? `Aqui é da equipe de ${departmentLabel(department)}.` : "Tudo bem?";
+  const cleanMsg = message.trim();
+  const shortEcho = cleanMsg.length > 60 ? "" : " Já entendi sua mensagem!";
+  return `Oi ${firstName}! ${rolePrefix}${shortEcho}\nComo posso te ajudar melhor agora?`;
+}
+
 export function createOmniConversation(
   mudaosDir: string,
   input: {
@@ -359,8 +393,13 @@ export function createOmniConversation(
     activeAttendants.find((a) => a.channel === input.channel && a.department === department) ??
     activeAttendants.find((a) => a.department === department) ??
     activeAttendants.find((a) => a.channel === input.channel);
-  const botSender = matchedAttendant ? matchedAttendant.name : "Recepcionista MudaOS";
-  const pmariaContext = matchedAttendant ? ` (base: ${matchedAttendant.pmariaFolder})` : "";
+  const botSender = matchedAttendant ? matchedAttendant.name : "Atendimento MudaOS";
+  const replyText = generateHumanizedReply(
+    matchedAttendant,
+    input.customerName,
+    input.initialMessage,
+    department,
+  );
   const conv: OmniConversation = {
     id: `omni_${randomUUID().slice(0, 8)}`,
     customerName: input.customerName.trim(),
@@ -383,7 +422,7 @@ export function createOmniConversation(
         id: `omsg_${randomUUID().slice(0, 8)}`,
         senderRole: "bot",
         senderName: botSender,
-        text: `Olá ${input.customerName.trim()}! Aqui é ${botSender}. Direcionei seu atendimento para ${departmentLabel(department)}${pmariaContext} e já estou verificando sua solicitação.`,
+        text: replyText,
         createdAt: now,
       },
     ],

@@ -27,10 +27,12 @@ import {
   createOmniConversation,
   deleteAiAttendant,
   evaluateConversationForLearning,
+  generateHumanizedReply,
   generateStudioArtifact,
   loadSquadHubState,
   markCampaignSent,
   removeUserPasskey,
+  routeDepartment,
   SAAS_CONNECTORS_CATALOG,
   saveUserPasskey,
   setConnectorState,
@@ -43,11 +45,14 @@ import {
   type StudioTemplateType,
 } from "./squados-store.ts";
 import {
+  DEFAULT_HUMANIZED_PROMPT,
   isWhatsAppProviderId,
   loadWhatsAppConnectors,
   maskWhatsAppConnectors,
   parseInboundWhatsAppWebhook,
+  saveHumanizedFlowConfig,
   saveWhatsAppConnector,
+  sendHumanizedWhatsAppReply,
   sendViaWhatsAppConnector,
   WHATSAPP_PROVIDERS_CATALOG,
 } from "./whatsapp-connectors.ts";
@@ -1808,8 +1813,25 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const masked = maskWhatsAppConnectors(loadWhatsAppConnectors(tenantDir));
       return json(res, 200, {
         catalog: WHATSAPP_PROVIDERS_CATALOG,
+        defaultHumanizedPrompt: DEFAULT_HUMANIZED_PROMPT,
         ...masked,
       });
+    }
+
+    if (method === "PATCH" && path === "/api/mudaos/hub/whatsapp/humanized-flow") {
+      const tenantDir = getScopedTenantDir();
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const updated = saveHumanizedFlowConfig(tenantDir, {
+        ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+        ...(typeof body.autoReplyWebhook === "boolean" ? { autoReplyWebhook: body.autoReplyWebhook } : {}),
+        ...(typeof body.splitMessages === "boolean" ? { splitMessages: body.splitMessages } : {}),
+        ...(typeof body.maxChunkChars === "number" ? { maxChunkChars: body.maxChunkChars } : {}),
+        ...(typeof body.typingDelayMs === "number" ? { typingDelayMs: body.typingDelayMs } : {}),
+        ...(typeof body.chunkDelayMs === "number" ? { chunkDelayMs: body.chunkDelayMs } : {}),
+        ...(typeof body.debounceSeconds === "number" ? { debounceSeconds: body.debounceSeconds } : {}),
+        ...(typeof body.humanizedPrompt === "string" ? { humanizedPrompt: body.humanizedPrompt } : {}),
+      });
+      return json(res, 200, { ok: true, ...maskWhatsAppConnectors(updated) });
     }
 
     if (method === "POST" && path.startsWith("/api/mudaos/hub/whatsapp/") && path.endsWith("/test")) {
@@ -1822,9 +1844,9 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       }
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const destination = String(body.destination ?? "").trim();
-      const text = String(body.text ?? "Teste de conexão MudaOS WhatsApp!").trim();
+      const text = String(body.text ?? "Oi! Tudo bem?\nAqui é o atendimento do MudaOS testando sua conexão.").trim();
       if (!destination) return json(res, 400, { error: "Informe o número de destino para testar." });
-      const result = await sendViaWhatsAppConnector(tenantDir, destination, text, provider);
+      const result = await sendHumanizedWhatsAppReply(tenantDir, destination, text, provider);
       return json(res, result.sent ? 200 : 400, { ok: result.sent, ...result });
     }
 
@@ -1889,19 +1911,44 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
           c.status !== "resolved" &&
           c.customerContact.replace(/\D/g, "") === digits,
       );
-      if (existing) {
-        addOmniMessage(tenantDir, existing.id, {
-          senderRole: "lead",
-          senderName: parsed.name,
-          text: parsed.text,
-        });
-      } else {
-        createOmniConversation(tenantDir, {
-          customerName: parsed.name,
-          customerContact: parsed.from,
-          channel: "whatsapp",
-          initialMessage: parsed.text,
-        });
+      let conv = existing
+        ? addOmniMessage(tenantDir, existing.id, {
+            senderRole: "lead",
+            senderName: parsed.name,
+            text: parsed.text,
+          })
+        : createOmniConversation(tenantDir, {
+            customerName: parsed.name,
+            customerContact: parsed.from,
+            channel: "whatsapp",
+            initialMessage: parsed.text,
+          });
+
+      const wa = loadWhatsAppConnectors(tenantDir);
+      if (conv && conv.status === "bot" && wa.humanizedFlow.enabled && wa.humanizedFlow.autoReplyWebhook && wa.activeProvider) {
+        let replyText = conv.messages[conv.messages.length - 1]?.senderRole === "bot"
+          ? conv.messages[conv.messages.length - 1]!.text
+          : "";
+        if (existing) {
+          const dept = conv.department || routeDepartment(parsed.text);
+          const activeAttendants = hub.attendants.filter((a) => a.active);
+          const att =
+            activeAttendants.find((a) => a.channel === "whatsapp" && a.department === dept) ??
+            activeAttendants.find((a) => a.department === dept) ??
+            activeAttendants.find((a) => a.channel === "whatsapp");
+          const pmariaHits = searchPmaria(parsed.text, "COMPANY")
+            .slice(0, 2)
+            .map((h) => h.title);
+          replyText = generateHumanizedReply(att, parsed.name, parsed.text, dept, pmariaHits);
+          conv = addOmniMessage(tenantDir, existing.id, {
+            senderRole: "bot",
+            senderName: att?.name ?? "Atendimento MudaOS",
+            text: replyText,
+          });
+        }
+        if (replyText) {
+          void sendHumanizedWhatsAppReply(tenantDir, parsed.from, replyText, provider);
+        }
       }
       return json(res, 200, { ok: true, received: parsed });
     }

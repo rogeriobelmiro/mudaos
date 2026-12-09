@@ -45,10 +45,31 @@ export interface WhatsAppProviderConfig {
   updatedAt?: string;
 }
 
+export interface HumanizedFlowConfig {
+  enabled: boolean;
+  autoReplyWebhook: boolean;
+  splitMessages: boolean;
+  maxChunkChars: number;
+  typingDelayMs: number;
+  chunkDelayMs: number;
+  debounceSeconds: number;
+  humanizedPrompt: string;
+}
+
 export interface WhatsAppConnectorsState {
   activeProvider: WhatsAppProviderId | null;
   providers: Record<WhatsAppProviderId, WhatsAppProviderConfig>;
+  humanizedFlow: HumanizedFlowConfig;
 }
+
+export const DEFAULT_HUMANIZED_PROMPT = `Você é um(a) atendente humano(a) especialista da empresa no WhatsApp.
+Regras de atendimento humanizado (estilo fluxo n8n):
+1. Fale como uma pessoa real no WhatsApp: frases curtas, tom natural, acolhedor e direto (use "Oi!", "Tudo bem?", "Perfeito!", "Claro!").
+2. NUNCA use formatação robótica (sem listas numeradas longas, sem **negrito** excessivo, sem ### títulos ou blocos de texto gigantes).
+3. Faça NO MÁXIMO 1 pergunta por vez para não sobrecarregar o cliente.
+4. Responda usando os dados reais da empresa (Brain PMARIA) e nunca invente preços, prazos ou links.
+5. Se o cliente enviar várias mensagens seguidas, considere o contexto completo antes de responder.
+6. Em casos de reclamação grave, pedido de desconto fora da política ou solicitação explícita de falar com alguém da equipe, transfira imediatamente para o atendimento humano com empatia.`;
 
 export const WHATSAPP_PROVIDER_IDS: WhatsAppProviderId[] = [
   "cloud_api",
@@ -153,6 +174,19 @@ function getFile(tenantDir: string): string {
   return join(tenantDir, "whatsapp-connectors.json");
 }
 
+function defaultHumanizedFlow(): HumanizedFlowConfig {
+  return {
+    enabled: true,
+    autoReplyWebhook: true,
+    splitMessages: true,
+    maxChunkChars: 240,
+    typingDelayMs: 1800,
+    chunkDelayMs: 1200,
+    debounceSeconds: 6,
+    humanizedPrompt: DEFAULT_HUMANIZED_PROMPT,
+  };
+}
+
 function defaultState(): WhatsAppConnectorsState {
   return {
     activeProvider: null,
@@ -165,6 +199,7 @@ function defaultState(): WhatsAppConnectorsState {
       twilio: { enabled: false, baseUrl: "https://api.twilio.com/2010-04-01", fromNumber: "whatsapp:+14155238886" },
       webhook: { enabled: false, baseUrl: "" },
     },
+    humanizedFlow: defaultHumanizedFlow(),
   };
 }
 
@@ -191,6 +226,10 @@ export function loadWhatsAppConnectors(tenantDir: string): WhatsAppConnectorsSta
     return {
       activeProvider: raw.activeProvider && isWhatsAppProviderId(raw.activeProvider) ? raw.activeProvider : null,
       providers: merged,
+      humanizedFlow: {
+        ...defaultHumanizedFlow(),
+        ...(raw.humanizedFlow && typeof raw.humanizedFlow === "object" ? raw.humanizedFlow : {}),
+      },
     };
   } catch {
     return base;
@@ -257,9 +296,46 @@ export function saveWhatsAppConnector(
   return state;
 }
 
+export function saveHumanizedFlowConfig(
+  tenantDir: string,
+  patch: Partial<HumanizedFlowConfig>,
+): WhatsAppConnectorsState {
+  const state = loadWhatsAppConnectors(tenantDir);
+  const current = state.humanizedFlow ?? defaultHumanizedFlow();
+  state.humanizedFlow = {
+    enabled: typeof patch.enabled === "boolean" ? patch.enabled : current.enabled,
+    autoReplyWebhook: typeof patch.autoReplyWebhook === "boolean" ? patch.autoReplyWebhook : current.autoReplyWebhook,
+    splitMessages: typeof patch.splitMessages === "boolean" ? patch.splitMessages : current.splitMessages,
+    maxChunkChars:
+      typeof patch.maxChunkChars === "number" && patch.maxChunkChars >= 80
+        ? Math.min(1000, Math.round(patch.maxChunkChars))
+        : current.maxChunkChars,
+    typingDelayMs:
+      typeof patch.typingDelayMs === "number" && patch.typingDelayMs >= 0
+        ? Math.min(8000, Math.round(patch.typingDelayMs))
+        : current.typingDelayMs,
+    chunkDelayMs:
+      typeof patch.chunkDelayMs === "number" && patch.chunkDelayMs >= 0
+        ? Math.min(6000, Math.round(patch.chunkDelayMs))
+        : current.chunkDelayMs,
+    debounceSeconds:
+      typeof patch.debounceSeconds === "number" && patch.debounceSeconds >= 0
+        ? Math.min(30, Math.round(patch.debounceSeconds))
+        : current.debounceSeconds,
+    humanizedPrompt:
+      typeof patch.humanizedPrompt === "string" && patch.humanizedPrompt.trim()
+        ? patch.humanizedPrompt.trim()
+        : current.humanizedPrompt,
+  };
+  mkdirSync(tenantDir, { recursive: true });
+  writeFileSync(getFile(tenantDir), JSON.stringify(state, null, 2), "utf-8");
+  return state;
+}
+
 export function maskWhatsAppConnectors(state: WhatsAppConnectorsState): {
   activeProvider: WhatsAppProviderId | null;
   providers: Record<string, Record<string, unknown>>;
+  humanizedFlow: HumanizedFlowConfig;
 } {
   const maskedProviders: Record<string, Record<string, unknown>> = {};
   for (const id of WHATSAPP_PROVIDER_IDS) {
@@ -279,7 +355,121 @@ export function maskWhatsAppConnectors(state: WhatsAppConnectorsState): {
     );
     maskedProviders[id] = out;
   }
-  return { activeProvider: state.activeProvider, providers: maskedProviders };
+  return {
+    activeProvider: state.activeProvider,
+    providers: maskedProviders,
+    humanizedFlow: state.humanizedFlow ?? defaultHumanizedFlow(),
+  };
+}
+
+export function splitIntoHumanChunks(text: string, maxChars = 240): string[] {
+  const cleaned = text
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxChars) return [cleaned];
+
+  const blocks = cleaned
+    .split(/\n{2,}|\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  for (const block of blocks) {
+    if (block.length <= maxChars) {
+      chunks.push(block);
+      continue;
+    }
+    const sentences = block.split(/(?<=[.!?])\s+/);
+    let current = "";
+    for (const sentence of sentences) {
+      if (!current) {
+        current = sentence;
+      } else if (current.length + 1 + sentence.length <= maxChars) {
+        current = `${current} ${sentence}`;
+      } else {
+        chunks.push(current);
+        current = sentence;
+      }
+    }
+    if (current) chunks.push(current);
+  }
+  return chunks.length > 0 ? chunks : [cleaned];
+}
+
+async function sendEvolutionTypingPresence(
+  cfg: WhatsAppProviderConfig | undefined,
+  digits: string,
+  durationMs: number,
+): Promise<void> {
+  if (!cfg) return;
+  const cleanBase = (cfg.baseUrl ?? "").replace(/\/+$/, "");
+  const instance = (cfg.instanceName ?? "").trim();
+  const apiKey = (cfg.apiKey ?? "").trim();
+  if (!cleanBase || !instance || !apiKey) return;
+  try {
+    await fetch(`${cleanBase}/chat/sendPresence/${encodeURIComponent(instance)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: apiKey },
+      body: JSON.stringify({ number: digits, delay: durationMs, presence: "composing" }),
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch {
+    // Best-effort typing indicator
+  }
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function sendHumanizedWhatsAppReply(
+  tenantDir: string,
+  destination: string,
+  text: string,
+  providerOverride?: WhatsAppProviderId,
+): Promise<{ sent: boolean; chunks: number; provider?: WhatsAppProviderId; error?: string }> {
+  const state = loadWhatsAppConnectors(tenantDir);
+  const flow = state.humanizedFlow ?? defaultHumanizedFlow();
+  const providerId = providerOverride ?? state.activeProvider;
+  if (!providerId) {
+    return { sent: false, chunks: 0, error: "Nenhum conector WhatsApp ativo configurado." };
+  }
+
+  const chunks =
+    flow.enabled && flow.splitMessages
+      ? splitIntoHumanChunks(text, flow.maxChunkChars)
+      : [text.trim()].filter(Boolean);
+
+  if (chunks.length === 0) {
+    return { sent: false, chunks: 0, provider: providerId, error: "Mensagem vazia." };
+  }
+
+  const digits = destination.replace(/\D/g, "");
+  let lastResult: { sent: boolean; provider?: WhatsAppProviderId; error?: string } = {
+    sent: false,
+    provider: providerId,
+  };
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i]!;
+    if (flow.enabled) {
+      const delay = i === 0 ? Math.min(4000, flow.typingDelayMs) : Math.min(2500, flow.chunkDelayMs);
+      if (delay > 0) {
+        if (providerId === "evolution" && digits) {
+          await sendEvolutionTypingPresence(state.providers.evolution, digits, delay);
+        }
+        await waitMs(delay);
+      }
+    }
+    lastResult = await sendViaWhatsAppConnector(tenantDir, destination, chunk, providerId);
+    if (!lastResult.sent) {
+      return { sent: false, chunks: i, provider: providerId, error: lastResult.error };
+    }
+  }
+
+  return { sent: true, chunks: chunks.length, provider: providerId };
 }
 
 export async function sendViaWhatsAppConnector(
