@@ -1335,6 +1335,22 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         savePmaria(st);
       }
       if (!rootPath) return json(res, 400, { error: "Informe o caminho local da pasta PMARIA / Google Drive." });
+      if (/^https?:\/\/(?:drive|docs)\.google\.com\//i.test(rootPath)) {
+        const summary = await syncGoogleDrivePmaria({
+          folderUrlOrId: rootPath,
+          kind,
+          ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
+        });
+        appendAudit({
+          actor: actorLabel(ctx),
+          action: "PMARIA_GDRIVE_SYNCED",
+          resourceType: "PMARIA",
+          resourceId: summary.folderId,
+          severity: "INFO",
+          detail: `Google Drive (${kind}, ${summary.authMode}) sincronizado em ${summary.foldersScanned} pasta(s): ${summary.imported} novos, ${summary.updated} atualizados, ${summary.skipped} ignorados.`,
+        });
+        return json(res, 200, { ok: true, summary, pmaria: getPmaria() });
+      }
       const summary = scanLocalPmariaFolder(rootPath, kind);
       appendAudit({
         actor: actorLabel(ctx),
