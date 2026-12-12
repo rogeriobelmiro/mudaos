@@ -122,6 +122,7 @@ import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import 
 import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
 import { buildPmariaPromptBlock, mudaosSystemPrompt, parseAndExecutePmariaBlocks } from "./mudaos/store.ts";
 import { startMudaosScheduler } from "./mudaos/scheduler.ts";
+import { applyMudaosCors, canBypassMausBotAuthForMudaos, mudaosRoutes } from "./mudaos/routes.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
 import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
@@ -12498,6 +12499,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         ...phoneRelay?.pairedOver(req),
       } satisfies PairResponse);
     }
+    if (path.startsWith("/api") && applyMudaosCors(req, res)) {
+      return;
+    }
     const gate = resolveRequestAuth(req, {
       sessions,
       cookieName: SESSION_COOKIE,
@@ -12524,6 +12528,19 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     // Public: the sign-in page needs the deployment's name and icon, and it holds nothing secret.
     if (method === "GET" && path === "/api/brand" && !gate.auth) {
       return json(res, 200, loadBrand());
+    }
+    if (!gate.auth && canBypassMausBotAuthForMudaos(req, method, path)) {
+      await mudaosRoutes({
+        req,
+        res,
+        url,
+        path,
+        method,
+        auth: { kind: "loopback", scopes: ["client"] },
+        json,
+        readBody,
+      });
+      return;
     }
     if (!gate.auth) return json(res, gate.status, { error: gate.error, ...userErrorFields(gate) });
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake

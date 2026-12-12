@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -208,23 +209,79 @@ function activeMemberEmail(ctx: RouteContext): string {
   return members[0]?.email?.toLowerCase() || "admin@mudalabs.com";
 }
 
+function resolveMudaosDir(): string {
+  return process.env.MUDAOS_DATA_DIR?.trim() || join(process.cwd(), ".mudaos");
+}
+
+function extractMudaosBearerToken(req: IncomingMessage): string {
+  const authHeader = String(req.headers.authorization ?? "");
+  if (authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim();
+  }
+  return String(req.headers["x-mudaos-token"] ?? "").trim();
+}
+
+export function applyMudaosCors(req: IncomingMessage, res: ServerResponse): boolean {
+  const configured = process.env.MUDAOS_CORS_ORIGIN?.trim() || "*";
+  const reqOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+
+  if (configured === "*") {
+    if (reqOrigin) {
+      res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+    } else {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    }
+  } else {
+    const allowed = configured
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (reqOrigin && allowed.includes(reqOrigin)) {
+      res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+    }
+  }
+
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, X-MudaOS-Token, X-MudaOS-Member",
+  );
+
+  if ((req.method ?? "").toUpperCase() === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+  return false;
+}
+
+export function canBypassMausBotAuthForMudaos(
+  req: IncomingMessage,
+  method: string,
+  path: string,
+): boolean {
+  if (!path.startsWith("/api/mudaos")) return false;
+  if (method === "GET" && path === "/api/mudaos/auth/captcha") return true;
+  if (method === "POST" && (path === "/api/mudaos/auth/login" || path === "/api/mudaos/auth/register")) {
+    return true;
+  }
+  if (method === "POST" && path === "/api/mudaos/hotmart/webhook") return true;
+  if ((method === "GET" || method === "POST") && path.startsWith("/api/mudaos/webhooks/whatsapp/")) {
+    return true;
+  }
+  const token = extractMudaosBearerToken(req);
+  if (!token) return false;
+  return Boolean(verifyAuthToken(resolveMudaosDir(), token));
+}
+
 export const mudaosRoutes: RouteHandler = async (ctx) => {
   const { path, method, res, json, readBody, url } = ctx;
-  if (path.startsWith("/api")) {
-    const origin = process.env.MUDAOS_CORS_ORIGIN?.trim() || String(ctx.req.headers.origin ?? "*");
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
-    res.setHeader(
-      "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-MudaOS-Token, X-MudaOS-Member",
-    );
-    res.setHeader("Access-Control-Allow-Credentials", "true");
-    if (method === "OPTIONS") {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
+  if (path.startsWith("/api") && applyMudaosCors(ctx.req, ctx.res)) {
+    return;
   }
   if (!path.startsWith("/api/mudaos")) return PASS;
 
@@ -440,17 +497,14 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
     }
 
     if (method === "POST" && path === "/api/mudaos/postgres/sync") {
-      const result = await syncAllMudaosToPostgres(join(process.cwd(), ".mudaos"));
+      const result = await syncAllMudaosToPostgres(resolveMudaosDir());
       return json(res, result.synced ? 200 : 502, result);
     }
 
     // --- Auth, Captcha, SaaS & Hotmart ---
-    const mudaosDir = join(process.cwd(), ".mudaos");
+    const mudaosDir = resolveMudaosDir();
     const getAuthUser = () => {
-      const authHeader = String(ctx.req.headers.authorization ?? "");
-      const token = authHeader.startsWith("Bearer ")
-        ? authHeader.slice(7).trim()
-        : String(ctx.req.headers["x-mudaos-token"] ?? "").trim();
+      const token = extractMudaosBearerToken(ctx.req);
       if (!token) return null;
       const payload = verifyAuthToken(mudaosDir, token);
       if (!payload) return null;

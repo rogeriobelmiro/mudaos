@@ -75,18 +75,36 @@ export function MudaOSAuthScreen({
   const [captchaQuestion, setCaptchaQuestion] = useState("Carregando...");
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaAnswer, setCaptchaAnswer] = useState("");
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadCaptcha = useCallback(async () => {
     try {
       const res = await serverFetch("/api/mudaos/auth/captcha");
-      const data = await res.json();
-      setCaptchaQuestion(data.question ?? "Quanto é 2 + 2?");
-      setCaptchaToken(data.captchaToken ?? "");
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) {
+        setCaptchaQuestion("Backend não conectado");
+        setCaptchaToken("");
+        setCaptchaAnswer("");
+        setBackendUnavailable(true);
+        return;
+      }
+      const data = (await res.json()) as { question?: string; captchaToken?: string; error?: string };
+      if (!res.ok || !data.question || !data.captchaToken) {
+        setCaptchaQuestion("Erro ao carregar captcha");
+        setCaptchaToken("");
+        setCaptchaAnswer("");
+        setError(data.error ?? `Falha ao carregar captcha (HTTP ${res.status}).`);
+        return;
+      }
+      setBackendUnavailable(false);
+      setCaptchaQuestion(data.question);
+      setCaptchaToken(data.captchaToken);
       setCaptchaAnswer("");
     } catch {
       setCaptchaQuestion("Erro ao carregar captcha");
+      setCaptchaToken("");
     }
   }, []);
 
@@ -109,6 +127,12 @@ export function MudaOSAuthScreen({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) {
+        setBackendUnavailable(true);
+        setError("Servidor backend do MudaOS indisponível. Verifique a variável VITE_API_BASE_URL na Vercel e se o servidor Node está online.");
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Falha na autenticação.");
@@ -170,6 +194,13 @@ export function MudaOSAuthScreen({
         {error && (
           <div className="mb-4 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
             {error}
+          </div>
+        )}
+
+        {backendUnavailable && (
+          <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-warning">
+            API do MudaOS não respondeu JSON nesta origem. Em produção (Vercel), configure a variável{" "}
+            <code className="font-mono">VITE_API_BASE_URL</code> apontando para o servidor Node.js 24h (VPS/Railway/Render) e faça um novo Redeploy.
           </div>
         )}
 
