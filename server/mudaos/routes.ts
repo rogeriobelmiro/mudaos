@@ -213,12 +213,61 @@ function resolveMudaosDir(): string {
   return process.env.MUDAOS_DATA_DIR?.trim() || join(process.cwd(), ".mudaos");
 }
 
+function readCookieValue(req: IncomingMessage, name: string): string {
+  const rawCookie = typeof req.headers.cookie === "string" ? req.headers.cookie : "";
+  if (!rawCookie) return "";
+  for (const part of rawCookie.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key !== name) continue;
+    const rawVal = part.slice(eq + 1).trim();
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return rawVal;
+    }
+  }
+  return "";
+}
+
+function isHttpsRequest(req: IncomingMessage): boolean {
+  const proto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase();
+  if (proto === "https") return true;
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim().toLowerCase() : "";
+  return origin.startsWith("https://");
+}
+
+function setMudaosAuthCookie(req: IncomingMessage, res: ServerResponse, token: string): void {
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `mudaos_auth_token=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure}`,
+  );
+}
+
+function clearMudaosAuthCookie(req: IncomingMessage, res: ServerResponse): void {
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `mudaos_auth_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
+  );
+}
+
 function extractMudaosBearerToken(req: IncomingMessage): string {
   const authHeader = String(req.headers.authorization ?? "");
   if (authHeader.startsWith("Bearer ")) {
     return authHeader.slice(7).trim();
   }
-  return String(req.headers["x-mudaos-token"] ?? "").trim();
+  const headerToken = String(req.headers["x-mudaos-token"] ?? "").trim();
+  if (headerToken) return headerToken;
+  return readCookieValue(req, "mudaos_auth_token");
+}
+
+export function hasValidMudaosSession(req: IncomingMessage): boolean {
+  const token = extractMudaosBearerToken(req);
+  if (!token) return false;
+  return Boolean(verifyAuthToken(resolveMudaosDir(), token));
 }
 
 export function applyMudaosCors(req: IncomingMessage, res: ServerResponse): boolean {
@@ -266,7 +315,12 @@ export function canBypassMausBotAuthForMudaos(
 ): boolean {
   if (!path.startsWith("/api/mudaos")) return false;
   if (method === "GET" && path === "/api/mudaos/auth/captcha") return true;
-  if (method === "POST" && (path === "/api/mudaos/auth/login" || path === "/api/mudaos/auth/register")) {
+  if (
+    method === "POST" &&
+    (path === "/api/mudaos/auth/login" ||
+      path === "/api/mudaos/auth/register" ||
+      path === "/api/mudaos/auth/logout")
+  ) {
     return true;
   }
   if (method === "POST" && path === "/api/mudaos/hotmart/webhook") return true;
@@ -563,6 +617,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         severity: "INFO",
         detail: `Login realizado (${user.role}).`,
       });
+      setMudaosAuthCookie(ctx.req, res, token);
       return json(res, 200, { token, user: sanitizeUser(user), subscription: sub });
     }
 
@@ -605,12 +660,18 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         severity: "INFO",
         detail: `Nova empresa cadastrada: "${activeTenant.name}" (plano ${plan}).`,
       });
+      setMudaosAuthCookie(ctx.req, res, token);
       return json(res, 201, {
         token,
         user: sanitizeUser(created.user),
         subscription: created.subscription,
         tenant: activeTenant,
       });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/auth/logout") {
+      clearMudaosAuthCookie(ctx.req, res);
+      return json(res, 200, { ok: true });
     }
 
     if (method === "GET" && path === "/api/mudaos/saas/overview") {

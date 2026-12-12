@@ -47,6 +47,14 @@ function resolveRemoteApiUrl(path: string): string {
   return path;
 }
 
+function readStoredMudaosToken(): string {
+  try {
+    return globalThis.localStorage?.getItem("mudaos_auth_token")?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** `path` as a request to this page's own server routes (API): a root path, or an absolute URL on this page's origin
  * (some links are built from `location`); null for anything else. */
 function ownApiPath(path: string): string | null {
@@ -71,7 +79,15 @@ export async function serverFetch(path: string, init?: RequestInit): Promise<Res
   // Called as the caller called it: with no options when it gave none.
   if (!current || own === null) {
     const target = resolveRemoteApiUrl(path);
-    return init ? fetch(target, init) : fetch(target);
+    const token = API.test(path) ? readStoredMudaosToken() : "";
+    if (!token) {
+      return init ? fetch(target, init) : fetch(target);
+    }
+    const headers = new Headers(init?.headers);
+    if (!headers.has("X-MudaOS-Token")) {
+      headers.set("X-MudaOS-Token", token);
+    }
+    return fetch(target, { ...init, headers });
   }
   // A Request turns any body fetch takes (FormData, Blob, URLSearchParams…) into bytes and gives it its content type.
   const request = new Request(new URL(own, "http://relay.invalid"), { ...init, signal: undefined });

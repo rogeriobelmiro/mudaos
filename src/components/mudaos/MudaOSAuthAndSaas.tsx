@@ -54,8 +54,12 @@ export function getStoredAuthToken(): string {
 
 export function setStoredAuthToken(token: string): void {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      void serverFetch("/api/mudaos/auth/logout", { method: "POST" }).catch(() => {});
+    }
   } catch {
     // ignore
   }

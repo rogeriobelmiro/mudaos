@@ -20,7 +20,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
-RUN mkdir -p /data/.mudaos
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm exec vite build && mkdir -p /data/.mudaos
 
 ENV NODE_ENV=production
 ENV HOME=/data
@@ -32,4 +32,4 @@ ENV PORT=8799
 EXPOSE 8799
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["sh", "-c", "node --experimental-strip-types server/dev-server.ts & caddy reverse-proxy --from :${PORT:-8799} --to 127.0.0.1:8798"]
+CMD ["sh", "-c", "node --experimental-strip-types server/dev-server.ts & caddy run --config /app/Caddyfile.mudaos --adapter caddyfile"]

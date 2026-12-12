@@ -1,0 +1,19 @@
+:{$PORT:8799} {
+  encode gzip zstd
+
+  handle /api/* {
+    reverse_proxy 127.0.0.1:{$OMB_PORT:8798} {
+      flush_interval -1
+    }
+  }
+
+  handle /.well-known/* {
+    reverse_proxy 127.0.0.1:{$OMB_PORT:8798}
+  }
+
+  handle {
+    root * /app/dist
+    try_files {path} /index.html
+    file_server
+  }
+}
