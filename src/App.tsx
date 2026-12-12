@@ -666,6 +666,15 @@ function Application() {
 
 export default function App() {
   const ended = useSessionEnded();
-  if (ended) return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
+  if (ended) {
+    if (window.ogb?.home) {
+      return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
+    }
+    return (
+      <main className="flex h-screen w-screen items-center justify-center overflow-y-auto bg-app text-ink">
+        <MudaOSAuthScreen onAuthenticated={() => window.location.reload()} />
+      </main>
+    );
+  }
   return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
 }

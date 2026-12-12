@@ -63,6 +63,14 @@ async function chooseRoot(): Promise<React.ReactNode> {
     }
     const ended = endedBeforeReload();
     signInGateShown(ended ? "session_ended" : "signed_out");
+    if (!home) {
+      const { MudaOSAuthScreen } = await import("./components/mudaos/MudaOSAuthAndSaas");
+      return (
+        <main className="flex h-screen w-screen items-center justify-center overflow-y-auto bg-app text-ink">
+          <MudaOSAuthScreen onAuthenticated={() => window.location.reload()} />
+        </main>
+      );
+    }
     const pair = (
       <PairPage
         initialCode={null}
@@ -70,7 +78,7 @@ async function chooseRoot(): Promise<React.ReactNode> {
         reasonKey={ended ? undefined : session.errorKey}
       />
     );
-    return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
+    return <SignedOutAtHome bridge={home} fallback={pair} />;
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
