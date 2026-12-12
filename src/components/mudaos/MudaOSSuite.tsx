@@ -691,9 +691,14 @@ export function MudaOSPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ folderUrlOrId: driveUrl.trim(), kind: pmariaKind }),
       });
-      const json = (await res.json()) as { error?: string; summary?: { imported: number; skipped: number } };
+      const json = (await res.json()) as {
+        error?: string;
+        summary?: { imported: number; updated?: number; skipped: number; foldersScanned?: number };
+      };
       if (!res.ok) throw new Error(json.error || "Erro ao sincronizar Google Drive.");
-      setNotice(`Google Drive sincronizado: ${json.summary?.imported ?? 0} arquivos importados.`);
+      setNotice(
+        `Google Drive sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.`,
+      );
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao sincronizar Google Drive.");
@@ -1404,21 +1409,26 @@ export function MudaOSPanel({
                       </button>
                     </form>
 
-                    <form onSubmit={handleSyncDrive} className="flex w-full flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
-                      <input
-                        value={driveUrl}
-                        onChange={(e) => setDriveUrl(e.target.value)}
-                        placeholder="URL ou ID da pasta do Google Drive (usa token 'google-drive' do Cofre AES-256)"
-                        className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                      />
-                      <button
-                        type="submit"
-                        disabled={syncingDrive || !driveUrl.trim()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
-                      >
-                        {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                        Sincronizar Google Drive API
-                      </button>
+                    <form onSubmit={handleSyncDrive} className="flex w-full flex-col gap-1.5 border-t border-hairline pt-2.5">
+                      <div className="flex w-full flex-wrap items-center gap-2">
+                        <input
+                          value={driveUrl}
+                          onChange={(e) => setDriveUrl(e.target.value)}
+                          placeholder="Cole o link ou ID da pasta Br[AI]n no Google Drive"
+                          className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                        />
+                        <button
+                          type="submit"
+                          disabled={syncingDrive || !driveUrl.trim()}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                        >
+                          {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                          Sincronizar Google Drive API
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-ink-secondary">
+                        Lê recursivamente todas as 6 pastas PMARIA. Cadastre no Cofre AES-256 (provedor <code className="font-mono">google-drive</code>) o JSON da Service Account (privado), uma API Key (<code className="font-mono">AIza...</code>, para pasta compartilhada por link) ou Token OAuth.
+                      </p>
                     </form>
                   </div>
 

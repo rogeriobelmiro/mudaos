@@ -1350,14 +1350,23 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const folderUrlOrId = String(body.folderUrlOrId ?? "").trim();
       const kind = body.kind === "PERSONAL" ? "PERSONAL" : "COMPANY";
-      const summary = await syncGoogleDrivePmaria({ folderUrlOrId, kind });
+      const accessTokenOverride =
+        typeof body.accessTokenOverride === "string" && body.accessTokenOverride.trim()
+          ? body.accessTokenOverride.trim()
+          : undefined;
+      const summary = await syncGoogleDrivePmaria({
+        folderUrlOrId,
+        kind,
+        ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
+        ...(accessTokenOverride ? { accessTokenOverride } : {}),
+      });
       appendAudit({
         actor: actorLabel(ctx),
         action: "PMARIA_GDRIVE_SYNCED",
         resourceType: "PMARIA",
         resourceId: summary.folderId,
         severity: "INFO",
-        detail: `Google Drive (${kind}) sincronizado: ${summary.imported} importados, ${summary.skipped} ignorados.`,
+        detail: `Google Drive (${kind}, ${summary.authMode}) sincronizado em ${summary.foldersScanned} pasta(s): ${summary.imported} novos, ${summary.updated} atualizados, ${summary.skipped} ignorados.`,
       });
       return json(res, 200, { ok: true, summary, pmaria: getPmaria() });
     }

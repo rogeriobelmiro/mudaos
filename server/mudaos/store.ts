@@ -443,7 +443,7 @@ export function upsertPmariaEntry(input: {
   const relPath = input.relativePath ?? prev?.relativePath;
 
   const entry: PmariaEntry = {
-    id: prev?.id ?? randomUUID(),
+    id: prev?.id ?? input.id ?? randomUUID(),
     kind: input.kind,
     ...(input.kind === "PERSONAL" && (input.ownerEmail || prev?.ownerEmail)
       ? { ownerEmail: (input.ownerEmail ?? prev?.ownerEmail)!.toLowerCase() }
@@ -463,8 +463,8 @@ export function upsertPmariaEntry(input: {
   else state.entries.unshift(entry);
   savePmaria(state);
 
-  // Se o registro tem arquivo correspondente no Google Drive / disco local, sincroniza a edição nele!
-  if (relPath) {
+  // Se o registro tem arquivo correspondente no disco local, sincroniza a edição nele!
+  if (relPath && entry.sourceType !== "GDRIVE_SYNC") {
     const root = getPmariaRoot(input.kind);
     if (root) {
       let targetFile = join(root, relPath);
