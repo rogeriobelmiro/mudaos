@@ -1,26 +1,47 @@
 FROM caddy:2.10.2 AS caddy_bin
 
+FROM node:24-bookworm-slim AS builder
+WORKDIR /app
+
+RUN npm install -g pnpm@10.33.0 --no-audit --no-fund
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/docs/package.json ./apps/docs/package.json
+COPY cloudflare/control-plane/package.json ./cloudflare/control-plane/package.json
+COPY scripts/install-git-hooks.mjs ./scripts/install-git-hooks.mjs
+
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+COPY . .
+
+RUN NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build
+
 FROM node:24-bookworm-slim
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    curl \
     unzip \
     tini \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=caddy_bin /usr/bin/caddy /usr/local/bin/caddy
 
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+RUN npm install -g pnpm@10.33.0 --no-audit --no-fund
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/docs/package.json ./apps/docs/package.json
 COPY cloudflare/control-plane/package.json ./cloudflare/control-plane/package.json
-RUN pnpm install --frozen-lockfile --ignore-scripts
+
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 
 COPY . .
+COPY --from=builder /app/dist ./dist
 
-RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm exec vite build && mkdir -p /data/.mudaos
+RUN mkdir -p /data/.mudaos
 
 ENV NODE_ENV=production
 ENV HOME=/data
