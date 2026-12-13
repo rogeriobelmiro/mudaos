@@ -1,36 +1,8 @@
 name: Docker image
 
 on:
-  # release.yml dispatches this on the tag it just published: a tag created
-  # with the workflow token never fires push events on its own.
+  # Upstream OpenMausBot image build disabled on push so it does not overwrite MudaOS GHCR latest.
   workflow_dispatch:
-  push:
-    branches: [main]
-    tags: ["v*"]
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - deploy/**
-      - server/**
-      - src/**
-      - enterprise/**
-      - scripts/bundle-server.mjs
-      - package.json
-      - pnpm-lock.yaml
-      - .github/workflows/docker.yml
-  pull_request:
-    # The bots' sandbox and what runs in it get the real box (the smoke below) before they merge, not after.
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - deploy/**
-      - server/bot-box/**
-      - server/procs.ts
-      - server/drivers/**
-      - server/engine-homes/**
-      - shared/bot-sandbox.ts
-      - connector/profiles/**
-      - .github/workflows/docker.yml
 
 permissions:
   contents: read
