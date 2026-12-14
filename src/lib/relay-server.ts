@@ -35,6 +35,55 @@ export function relayLink(): ServerLink | null {
 /** The server's own routes: `/api`, and the environment descriptor that says what this server is. */
 const API = /^\/(?:api(?:[/?#]|$)|\.well-known\/openmausbot\/environment(?:[?#]|$))/;
 
+export type AgentConnectionMode = "cloud" | "local";
+
+const AGENT_MODE_KEY = "mudaos_agent_mode";
+const LOCAL_AGENT_URL_KEY = "mudaos_local_agent_url";
+const DEFAULT_LOCAL_AGENT_URL = "http://127.0.0.1:8799";
+
+export function getAgentConnectionMode(): AgentConnectionMode {
+  try {
+    return globalThis.localStorage?.getItem(AGENT_MODE_KEY) === "local" ? "local" : "cloud";
+  } catch {
+    return "cloud";
+  }
+}
+
+export function setAgentConnectionMode(mode: AgentConnectionMode): void {
+  try {
+    globalThis.localStorage?.setItem(AGENT_MODE_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
+export function getLocalAgentUrl(): string {
+  try {
+    const raw = globalThis.localStorage?.getItem(LOCAL_AGENT_URL_KEY)?.trim() ?? "";
+    return (raw || DEFAULT_LOCAL_AGENT_URL).replace(/\/+$/, "");
+  } catch {
+    return DEFAULT_LOCAL_AGENT_URL;
+  }
+}
+
+export function setLocalAgentUrl(url: string): void {
+  try {
+    const clean = url.trim().replace(/\/+$/, "");
+    if (clean) globalThis.localStorage?.setItem(LOCAL_AGENT_URL_KEY, clean);
+    else globalThis.localStorage?.removeItem(LOCAL_AGENT_URL_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function isCloudOnlyMudaosPath(path: string): boolean {
+  if (!path.startsWith("/api/mudaos")) return false;
+  if (path === "/api/mudaos/pmaria/scan" || path === "/api/mudaos/pmaria/init-brain") {
+    return false;
+  }
+  return true;
+}
+
 function remoteApiBase(): string {
   const raw = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL;
   return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
@@ -45,6 +94,13 @@ function resolveRemoteApiUrl(path: string): string {
   if (!base) return path;
   if (API.test(path)) return `${base}${path}`;
   return path;
+}
+
+export function resolveAgentApiUrl(path: string): string {
+  if (getAgentConnectionMode() === "local" && API.test(path) && !isCloudOnlyMudaosPath(path)) {
+    return `${getLocalAgentUrl()}${path}`;
+  }
+  return resolveRemoteApiUrl(path);
 }
 
 function readStoredMudaosToken(): string {
@@ -78,8 +134,9 @@ export async function serverFetch(path: string, init?: RequestInit): Promise<Res
   const own = current ? ownApiPath(path) : null;
   // Called as the caller called it: with no options when it gave none.
   if (!current || own === null) {
-    const target = resolveRemoteApiUrl(path);
-    const token = API.test(path) ? readStoredMudaosToken() : "";
+    const localTarget = getAgentConnectionMode() === "local" && API.test(path) && !isCloudOnlyMudaosPath(path);
+    const target = resolveAgentApiUrl(path);
+    const token = !localTarget && API.test(path) ? readStoredMudaosToken() : "";
     if (!token) {
       return init ? fetch(target, init) : fetch(target);
     }

@@ -6,6 +6,16 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+import {
+  completeLocalNodeTask,
+  createLocalNode,
+  deleteLocalNode,
+  enqueueLocalNodeTask,
+  findLocalNodeByToken,
+  listPublicLocalNodes,
+  recordNodeHeartbeat,
+  waitForNextNodeTask,
+} from "./local-nodes.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import { getMudaosSchedulerStatus } from "./scheduler.ts";
 import { syncGoogleDrivePmaria } from "./gdrive.ts";
@@ -213,6 +223,22 @@ function resolveMudaosDir(): string {
   return process.env.MUDAOS_DATA_DIR?.trim() || join(process.cwd(), ".mudaos");
 }
 
+function allRegisteredTenantDirs(): Array<{ tenantId: string; dir: string }> {
+  const reg = getTenantRegistry();
+  const seen = new Set<string>();
+  const out: Array<{ tenantId: string; dir: string }> = [];
+  for (const t of reg.tenants) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push({ tenantId: t.id, dir: getTenantDataDir(t.id) });
+  }
+  return out;
+}
+
+function extractNodeBridgeToken(req: IncomingMessage): string {
+  return String(req.headers["x-mudaos-node-token"] ?? "").trim();
+}
+
 function readCookieValue(req: IncomingMessage, name: string): string {
   const rawCookie = typeof req.headers.cookie === "string" ? req.headers.cookie : "";
   if (!rawCookie) return "";
@@ -297,8 +323,9 @@ export function applyMudaosCors(req: IncomingMessage, res: ServerResponse): bool
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-MudaOS-Token, X-MudaOS-Member",
+    "Content-Type, Authorization, X-MudaOS-Token, X-MudaOS-Member, X-MudaOS-Node-Token",
   );
+  res.setHeader("Access-Control-Allow-Private-Network", "true");
 
   if ((req.method ?? "").toUpperCase() === "OPTIONS") {
     res.writeHead(204);
@@ -326,6 +353,10 @@ export function canBypassMausBotAuthForMudaos(
   if (method === "POST" && path === "/api/mudaos/hotmart/webhook") return true;
   if ((method === "GET" || method === "POST") && path.startsWith("/api/mudaos/webhooks/whatsapp/")) {
     return true;
+  }
+  if (path.startsWith("/api/mudaos/local-nodes/bridge/")) {
+    const nodeToken = extractNodeBridgeToken(req);
+    return Boolean(nodeToken && findLocalNodeByToken(nodeToken, allRegisteredTenantDirs()));
   }
   const token = extractMudaosBearerToken(req);
   if (!token) return false;
@@ -2067,6 +2098,130 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         }
       }
       return json(res, 200, { ok: true, received: parsed });
+    }
+
+    // --- Camada 2: Ponte Reversa para Computadores & Agentes Locais ---
+    if (method === "GET" && path === "/api/mudaos/local-nodes") {
+      const tenantDir = getScopedTenantDir();
+      return json(res, 200, listPublicLocalNodes(tenantDir));
+    }
+
+    if (method === "POST" && path === "/api/mudaos/local-nodes") {
+      const tenantDir = getScopedTenantDir();
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const name = String(body.name ?? "").trim();
+      const localUrl = String(body.localUrl ?? "http://127.0.0.1:8799").trim();
+      if (!name) return json(res, 400, { error: "Informe o nome do computador local." });
+      const created = createLocalNode(tenantDir, { name, localUrl });
+      const proto = String(ctx.req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim() || "https";
+      const host = String(ctx.req.headers.host ?? "mudaos.mudadigital.net").trim();
+      const cloudOrigin = `${proto}://${host}`;
+      const bridgeCommand = `node --experimental-strip-types scripts/mudaos-local-bridge.ts --cloud=${cloudOrigin} --token=${created.nodeToken} --local=${created.node.localUrl}`;
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "LOCAL_NODE_CREATED",
+        resourceType: "COMPANY",
+        resourceId: created.node.id,
+        severity: "SENSITIVE",
+        detail: `Computador local "${created.node.name}" cadastrado para ponte reversa.`,
+      });
+      return json(res, 201, { ok: true, ...created, bridgeCommand });
+    }
+
+    if (method === "DELETE" && path.startsWith("/api/mudaos/local-nodes/") && !path.startsWith("/api/mudaos/local-nodes/bridge/")) {
+      const tenantDir = getScopedTenantDir();
+      const nodeId = decodeURIComponent(path.slice("/api/mudaos/local-nodes/".length));
+      const deleted = deleteLocalNode(tenantDir, nodeId);
+      if (!deleted) return json(res, 404, { error: "Computador local não encontrado." });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "LOCAL_NODE_DELETED",
+        resourceType: "COMPANY",
+        resourceId: nodeId,
+        severity: "SENSITIVE",
+        detail: `Computador local ${nodeId} removido.`,
+      });
+      return json(res, 200, { ok: true });
+    }
+
+    if (method === "POST" && /^\/api\/mudaos\/local-nodes\/[^/]+\/dispatch$/.test(path)) {
+      const tenantDir = getScopedTenantDir();
+      const parts = path.split("/");
+      const nodeId = decodeURIComponent(parts[4] ?? "");
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const prompt = String(body.prompt ?? "").trim();
+      const botId = typeof body.botId === "string" && body.botId.trim() ? body.botId.trim() : undefined;
+      const botName = typeof body.botName === "string" && body.botName.trim() ? body.botName.trim() : undefined;
+      const action = body.action === "pmaria_scan" ? "pmaria_scan" : "bot_message";
+      if (!prompt && action === "bot_message") {
+        return json(res, 400, { error: "Informe a tarefa ou prompt para o agente local." });
+      }
+      const state = listPublicLocalNodes(tenantDir);
+      if (!state.nodes.some((n) => n.id === nodeId)) {
+        return json(res, 404, { error: "Computador local não encontrado." });
+      }
+      const task = enqueueLocalNodeTask(tenantDir, {
+        nodeId,
+        botId,
+        botName,
+        prompt: prompt || "Sincronizar PMARIA local",
+        action,
+        ...(body.payload && typeof body.payload === "object" ? { payload: body.payload as Record<string, unknown> } : {}),
+        requestedBy: actorLabel(ctx),
+      });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "LOCAL_NODE_TASK_DISPATCHED",
+        resourceType: "COMPANY",
+        resourceId: task.id,
+        severity: "INFO",
+        detail: `Tarefa remota enviada para computador ${nodeId}${botName ? ` (bot ${botName})` : ""}.`,
+      });
+      return json(res, 201, { ok: true, task });
+    }
+
+    if (method === "POST" && path === "/api/mudaos/local-nodes/bridge/heartbeat") {
+      const match = findLocalNodeByToken(extractNodeBridgeToken(ctx.req), allRegisteredTenantDirs());
+      if (!match) return json(res, 401, { error: "Token do computador local inválido." });
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const node = recordNodeHeartbeat(match.dir, match.node.id, {
+        hostname: typeof body.hostname === "string" ? body.hostname : undefined,
+        platform: typeof body.platform === "string" ? body.platform : undefined,
+        localUrl: typeof body.localUrl === "string" ? body.localUrl : undefined,
+        version: typeof body.version === "string" ? body.version : undefined,
+        bots: Array.isArray(body.bots)
+          ? (body.bots as Array<{ id: string; name: string; model?: string }>)
+          : undefined,
+      });
+      return json(res, 200, { ok: true, node });
+    }
+
+    if (method === "GET" && path === "/api/mudaos/local-nodes/bridge/poll") {
+      const match = findLocalNodeByToken(extractNodeBridgeToken(ctx.req), allRegisteredTenantDirs());
+      if (!match) return json(res, 401, { error: "Token do computador local inválido." });
+      const task = await waitForNextNodeTask(match.dir, match.node.id, 20_000);
+      if (res.writableEnded) return;
+      if (!task) {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      return json(res, 200, { ok: true, task });
+    }
+
+    if (method === "POST" && /^\/api\/mudaos\/local-nodes\/bridge\/tasks\/[^/]+\/complete$/.test(path)) {
+      const match = findLocalNodeByToken(extractNodeBridgeToken(ctx.req), allRegisteredTenantDirs());
+      if (!match) return json(res, 401, { error: "Token do computador local inválido." });
+      const parts = path.split("/");
+      const taskId = decodeURIComponent(parts[6] ?? "");
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const task = completeLocalNodeTask(match.dir, match.node.id, taskId, {
+        ok: body.ok !== false,
+        output: typeof body.output === "string" ? body.output : undefined,
+        error: typeof body.error === "string" ? body.error : undefined,
+      });
+      if (!task) return json(res, 404, { error: "Tarefa não encontrada." });
+      return json(res, 200, { ok: true, task });
     }
 
     return json(res, 404, { error: "Endpoint MudaOS não encontrado." });

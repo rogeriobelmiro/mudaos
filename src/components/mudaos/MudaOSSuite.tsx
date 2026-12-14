@@ -5,6 +5,7 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Database,
   Download,
   Eye,
@@ -15,6 +16,7 @@ import {
   LifeBuoy,
   Loader2,
   Lock,
+  Monitor,
   Pause,
   Pencil,
   Play,
@@ -30,7 +32,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { serverFetch } from "@/lib/relay-server";
+import {
+  getAgentConnectionMode,
+  serverFetch,
+  setAgentConnectionMode,
+  type AgentConnectionMode,
+} from "@/lib/relay-server";
 import {
   LogOut,
   MudaOSAuthScreen,
@@ -45,6 +52,7 @@ import { MudaOSLabsPanel } from "./MudaOSLabsPanel";
 import { MudaOSSupportPanel } from "./MudaOSSupportPanel";
 import { MudaOSOmnichannelPanel } from "./MudaOSOmnichannelPanel";
 import { MudaOSGrowthHubPanel } from "./MudaOSGrowthHubPanel";
+import { MudaOSLocalNodesPanel } from "./MudaOSLocalNodesPanel";
 import { useStore } from "@/state/store";
 
 interface PmariaFolderDef {
@@ -162,7 +170,7 @@ function normalizePmariaFolder(folderPath: string): string {
   return folderPath;
 }
 
-type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "omnichannel" | "growth" | "support" | "saas";
+type TabId = "pmaria" | "library" | "watchers" | "vault" | "company" | "audit" | "labs" | "omnichannel" | "growth" | "local-nodes" | "support" | "saas";
 export type MudaOSNavId = "agents" | TabId;
 
 const MUDAOS_NAV_ITEMS: Array<{
@@ -171,6 +179,7 @@ const MUDAOS_NAV_ITEMS: Array<{
   icon: typeof Bot;
 }> = [
   { id: "agents", label: "Times & Agentes", icon: Bot },
+  { id: "local-nodes", label: "Agentes Locais", icon: Monitor },
   { id: "pmaria", label: "Brain PMARIA", icon: Database },
   { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
   { id: "company", label: "Empresa & Times", icon: Building2 },
@@ -264,7 +273,15 @@ export function MudaOSTopBar({
   const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string; teamIds?: string[]; teamId?: string | null }>>([]);
   const [teams, setTeams] = useState<Array<{ id: string; allowedBotIds?: string[] }>>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState(isSuperAdmin ? "ws_super_all" : "ws_default");
+  const [agentMode, setAgentMode] = useState<AgentConnectionMode>(() => getAgentConnectionMode());
   const [loading, setLoading] = useState(false);
+
+  const handleAgentModeSwitch = (next: AgentConnectionMode) => {
+    if (next === agentMode) return;
+    setAgentConnectionMode(next);
+    setAgentMode(next);
+    window.location.reload();
+  };
 
   const computeAllowedBots = useCallback(
     (
@@ -362,6 +379,35 @@ export function MudaOSTopBar({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="inline-flex rounded-lg border border-hairline bg-inset p-0.5"
+          title="Alternar Times & Agentes entre Nuvem 24h (Hostinger) e Agente Local"
+        >
+          <button
+            type="button"
+            onClick={() => handleAgentModeSwitch("cloud")}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              agentMode === "cloud"
+                ? "bg-accent text-accent-ink"
+                : "text-ink-secondary hover:text-ink"
+            }`}
+          >
+            <Cloud className="h-3 w-3" />
+            Nuvem 24h
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAgentModeSwitch("local")}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              agentMode === "local"
+                ? "bg-accent text-accent-ink"
+                : "text-ink-secondary hover:text-ink"
+            }`}
+          >
+            <Monitor className="h-3 w-3" />
+            Local
+          </button>
+        </div>
         {dropdownWorkspaces.length > 0 && (
           <select
             value={activeWorkspaceId}
@@ -1297,6 +1343,7 @@ export function MudaOSPanel({
                 { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
                 { id: "omnichannel" as const, label: "Atendentes & CRM", icon: Headset },
                 { id: "growth" as const, label: "Growth & Studio", icon: Rocket },
+                { id: "local-nodes" as const, label: "Agentes Locais", icon: Monitor },
                 { id: "support" as const, label: "Suporte Técnico", icon: LifeBuoy },
                 ...(authUser?.role === "SUPER_ADMIN"
                   ? [{ id: "saas" as const, label: "Configurações SaaS", icon: Settings }]
@@ -2712,6 +2759,7 @@ export function MudaOSPanel({
 
               {tab === "omnichannel" && <MudaOSOmnichannelPanel userName={authUser?.name} />}
               {tab === "growth" && <MudaOSGrowthHubPanel userEmail={authUser?.email} />}
+              {tab === "local-nodes" && <MudaOSLocalNodesPanel mudaFetch={mudaFetch} />}
 
               {tab === "saas" && authUser?.role === "SUPER_ADMIN" && (
                 <div className="space-y-5">
