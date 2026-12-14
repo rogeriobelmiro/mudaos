@@ -3,6 +3,8 @@ import {
   Check,
   Cloud,
   Copy,
+  Download,
+  ExternalLink,
   Laptop,
   Loader2,
   Monitor,
@@ -500,11 +502,67 @@ export function MudaOSLocalNodesPanel({
         )}
       </div>
 
-      {/* Camada 3: Nota do Instalador Desktop */}
-      <div className="rounded-2xl border border-hairline bg-card p-4 text-xs text-ink-secondary">
-        <strong className="text-ink">Camada 3 · App Desktop Instalável (.dmg / .exe):</strong> para clientes que não querem usar terminal, gere o instalador com{" "}
-        <code className="font-mono text-ink">pnpm package:mac</code> ou{" "}
-        <code className="font-mono text-ink">pnpm package:win</code>.
+      {/* Camada 3: Instalador Desktop (.dmg / .exe) */}
+      <div className="rounded-2xl border border-hairline bg-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">
+              Camada 3 · App Desktop Instalável (macOS .dmg / Windows .exe)
+            </h3>
+            <p className="text-xs text-ink-secondary">
+              Distribua o aplicativo com a marca e ícone do MudaOS para clientes usarem os agentes locais sem abrir terminal.
+            </p>
+          </div>
+          <a
+            href="https://github.com/rogeriobelmiro/mudaos/actions/workflows/mudaos-desktop.yml"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Gerar Build no GitHub
+          </a>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <a
+            href="https://github.com/rogeriobelmiro/mudaos/releases/latest/download/MudaOS-mac-arm64.dmg"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-xl border border-hairline bg-inset p-3.5 text-xs hover:border-focus transition"
+          >
+            <div>
+              <div className="font-semibold text-ink">macOS (Apple Silicon M1–M4)</div>
+              <div className="text-[11px] text-ink-secondary">MudaOS-mac-arm64.dmg</div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 font-medium text-accent-ink">
+              <Download className="h-3.5 w-3.5" />
+              Baixar .dmg
+            </span>
+          </a>
+
+          <a
+            href="https://github.com/rogeriobelmiro/mudaos/releases/latest/download/MudaOS-Setup-win-x64.exe"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-xl border border-hairline bg-inset p-3.5 text-xs hover:border-focus transition"
+          >
+            <div>
+              <div className="font-semibold text-ink">Windows 10/11 (64-bit)</div>
+              <div className="text-[11px] text-ink-secondary">MudaOS-Setup-win-x64.exe</div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 font-medium text-accent-ink">
+              <Download className="h-3.5 w-3.5" />
+              Baixar .exe
+            </span>
+          </a>
+        </div>
+
+        <p className="text-[11px] text-ink-secondary">
+          Para compilar manualmente na máquina: <code className="font-mono text-ink">pnpm package:mudaos:mac</code> (macOS) ou{" "}
+          <code className="font-mono text-ink">pnpm package:mudaos:win</code> (Windows). Os links acima ficam ativos assim que a primeira Release for gerada em{" "}
+          <strong className="text-ink">GitHub → Actions → MudaOS Desktop Installers → Run workflow</strong>.
+        </p>
       </div>
     </div>
   );

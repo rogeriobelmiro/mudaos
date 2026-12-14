@@ -1,0 +1,113 @@
+name: MudaOS Desktop Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publicar instaladores (.dmg e .exe) na aba Releases do GitHub"
+        required: false
+        type: boolean
+        default: true
+      tag:
+        description: "Tag da release (vazio = mudaos-v<versao do package.json>)"
+        required: false
+        type: string
+  push:
+    tags: ["mudaos-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    name: macOS (.dmg)
+    runs-on: macos-14
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Clean build outputs
+        run: rm -rf dist dist-server release
+      - name: Build MudaOS macOS installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: pnpm package:mudaos:mac
+      - name: Stage stable dmg filename
+        run: |
+          cp release/MudaOS-*-arm64.dmg release/MudaOS-mac-arm64.dmg
+          ls -lh release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mudaos-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/latest-mac.yml
+          if-no-files-found: error
+
+  build-win:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Clean build outputs
+        shell: bash
+        run: rm -rf dist dist-server release
+      - name: Build MudaOS Windows installer
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: pnpm package:mudaos:win
+      - name: Stage stable exe filename
+        shell: bash
+        run: |
+          cp release/MudaOS-Setup-*-x64.exe release/MudaOS-Setup-win-x64.exe
+          ls -lh release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mudaos-win
+          path: |
+            release/*.exe
+            release/*.zip
+            release/latest.yml
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-mac, build-win]
+    if: ${{ github.event_name == 'push' || inputs.publish_release }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="mudaos-v$(node -p "require('./package.json').version")"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/mudaos-mac/* artifacts/mudaos-win/* --clobber
+          else
+            gh release create "$TAG" artifacts/mudaos-mac/* artifacts/mudaos-win/* \
+              --title "MudaOS Desktop $TAG" \
+              --notes "Instaladores Desktop oficiais do MudaOS para macOS (.dmg) e Windows (.exe)." \
+              --latest
+          fi
