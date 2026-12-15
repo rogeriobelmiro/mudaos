@@ -572,6 +572,31 @@ export function inferPmariaFolder(relPath: string): string {
   return "03_Areas";
 }
 
+/**
+ * Classifies a PMARIA directory path: an agent folder (`…/agents/<nome>` or
+ * `…/agentes/<nome>`) or an area/subarea folder (`3 Áreas/<área>[/<subárea>]`).
+ * Returns null for any other folder. Used by the local-folder scan and the
+ * Google Drive sync so both surface agents and areas, not only files.
+ */
+export function pmariaDirectoryEntryKind(relPath: string): "agent" | "area" | null {
+  const segs = relPath
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .map((s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+  const own = segs[segs.length - 1] ?? "";
+  if (!own || own.startsWith("_") || own.startsWith(".")) return null;
+  const parentSeg = segs[segs.length - 2] ?? "";
+  if (parentSeg === "agents" || parentSeg === "agentes") return "agent";
+  const firstSeg = segs[0] ?? "";
+  if (
+    (/^(0?3)[\s.\-_]/.test(firstSeg) || firstSeg === "areas") &&
+    (segs.length === 2 || segs.length === 3)
+  ) {
+    return "area";
+  }
+  return null;
+}
+
 export function clearPmariaByKind(
   kind: "COMPANY" | "PERSONAL",
   options?: { clearPaths?: boolean; ownerEmail?: string },
@@ -731,12 +756,8 @@ export function scanLocalPmariaFolder(
       if (st.isDirectory()) {
         const rel = relative(rootDir, full);
         const relNorm = rel.split(/[\\/]/).join("/");
-        const segs = relNorm
-          .split("/")
-          .map((s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
-        const parentSeg = segs[segs.length - 2] ?? "";
-        const firstSeg = segs[0] ?? "";
-        if (!item.startsWith("_") && (parentSeg === "agents" || parentSeg === "agentes")) {
+        const dirKind = pmariaDirectoryEntryKind(relNorm);
+        if (dirKind === "agent") {
           const parts: string[] = [];
           try {
             for (const f of readdirSync(full)) {
@@ -755,11 +776,7 @@ export function scanLocalPmariaFolder(
             "agente",
             kind.toLowerCase(),
           ]);
-        } else if (
-          !item.startsWith("_") &&
-          (/^(0?3)[\s.\-_]/.test(firstSeg) || firstSeg === "areas") &&
-          (segs.length === 2 || segs.length === 3)
-        ) {
+        } else if (dirKind === "area") {
           const subs: string[] = [];
           const files: string[] = [];
           try {

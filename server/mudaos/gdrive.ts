@@ -3,6 +3,7 @@ import {
   findVaultSecretPlaintextByProviders,
   getPmaria,
   inferPmariaFolder,
+  pmariaDirectoryEntryKind,
   savePmaria,
 } from "./store.ts";
 
@@ -340,6 +341,8 @@ export async function syncGoogleDrivePmaria(params: {
     isGoogleSlide: boolean;
   }
   const fileCandidates: FileCandidate[] = [];
+  const folderCandidates: Array<{ id: string; name: string; relPath: string }> = [];
+  const seenFolderIds = new Set<string>();
 
   const queue: Array<{ id: string; prefix: string; depth: number; isRoot?: boolean }> = [
     { id: effectiveRootId, prefix: "", depth: 0, isRoot: true },
@@ -418,10 +421,14 @@ export async function syncGoogleDrivePmaria(params: {
                 skipped += 1;
                 continue;
               }
+              const folderRelPath = current.prefix ? `${current.prefix}/${file.name}` : file.name;
+              if (!seenFolderIds.has(effectiveId)) {
+                seenFolderIds.add(effectiveId);
+                folderCandidates.push({ id: effectiveId, name: file.name, relPath: folderRelPath });
+              }
               if (current.depth < DEFAULT_MAX_DEPTH && !visitedFolders.has(effectiveId)) {
                 visitedFolders.add(effectiveId);
-                const nextPrefix = current.prefix ? `${current.prefix}/${file.name}` : file.name;
-                queue.push({ id: effectiveId, prefix: nextPrefix, depth: current.depth + 1 });
+                queue.push({ id: effectiveId, prefix: folderRelPath, depth: current.depth + 1 });
               }
               continue;
             }
@@ -547,9 +554,55 @@ export async function syncGoogleDrivePmaria(params: {
   downloadedEntries.sort((a, b) => a.order - b.order);
   const syncedEntries = downloadedEntries.map(({ order: _order, ...entry }) => entry);
 
+  // Folder entries for agents and areas (e.g. `…/agentes/<agente>`, `3 Áreas/<área>`):
+  // areas often contain no text files at all, so file-only sync dropped them entirely.
+  const dirOf = (p: string) => {
+    const i = p.lastIndexOf("/");
+    return i >= 0 ? p.slice(0, i) : "";
+  };
+  const folderEntries: typeof syncedEntries = [];
+  for (const folder of folderCandidates) {
+    const dirKind = pmariaDirectoryEntryKind(folder.relPath);
+    if (!dirKind) continue;
+    const title = folder.name.trim();
+    const childFiles = syncedEntries.filter((e) => dirOf(e.relativePath) === folder.relPath);
+    const childFolders = folderCandidates
+      .filter((f) => dirOf(f.relPath) === folder.relPath)
+      .map((f) => f.name.trim());
+    let content: string;
+    if (dirKind === "agent") {
+      content = childFiles.length
+        ? childFiles.map((e) => `## ${e.title}\n\n${e.content}`).join("\n\n---\n\n").slice(0, 25_000)
+        : `# ${title}\n\n> Agente PMARIA (${folder.relPath}).`;
+    } else {
+      content = [
+        `# ${title}`,
+        "",
+        `> Área PMARIA (${folder.relPath}).`,
+        childFolders.length ? `\n## Subpastas\n${childFolders.map((s) => `- ${s}`).join("\n")}` : "",
+        childFiles.length ? `\n## Arquivos\n${childFiles.map((e) => `- ${e.title}`).join("\n")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    folderEntries.push({
+      id: `gdrive-folder:${params.kind.toLowerCase()}:${folder.id}`,
+      kind: params.kind,
+      ...(params.kind === "PERSONAL" && normalizedOwner ? { ownerEmail: normalizedOwner } : {}),
+      folderPath: dirKind === "area" ? "03_Areas" : inferPmariaFolder(folder.relPath),
+      title,
+      content,
+      tags: [dirKind === "agent" ? "agente" : "area", params.kind.toLowerCase()],
+      sourceType: "GDRIVE_SYNC",
+      relativePath: folder.relPath,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  const allEntries = [...syncedEntries, ...folderEntries];
+
   let imported = 0;
   let updated = 0;
-  for (const entry of syncedEntries) {
+  for (const entry of allEntries) {
     if (previousIds.has(entry.id)) updated += 1;
     else imported += 1;
     previousIds.add(entry.id);
@@ -559,7 +612,7 @@ export async function syncGoogleDrivePmaria(params: {
   const shouldReplace = params.replaceExisting !== false;
 
   // Only replace previous entries and local path when Drive actually returned files
-  if (syncedEntries.length > 0) {
+  if (allEntries.length > 0) {
     if (shouldReplace) {
       state.entries = state.entries.filter((e) => {
         if (e.kind !== params.kind) return true;
@@ -578,8 +631,8 @@ export async function syncGoogleDrivePmaria(params: {
       }
     }
 
-    for (let i = syncedEntries.length - 1; i >= 0; i -= 1) {
-      const nextEntry = syncedEntries[i]!;
+    for (let i = allEntries.length - 1; i >= 0; i -= 1) {
+      const nextEntry = allEntries[i]!;
       const idx = state.entries.findIndex((e) => e.id === nextEntry.id);
       if (idx >= 0) state.entries[idx] = nextEntry;
       else state.entries.unshift(nextEntry);
