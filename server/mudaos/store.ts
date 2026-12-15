@@ -678,6 +678,37 @@ export function scanLocalPmariaFolder(
     "kit workshop empresa em dobro 2.0",
   ]);
 
+  function upsertDirectoryEntry(
+    rel: string,
+    folderPath: string,
+    title: string,
+    content: string,
+    tags: string[],
+  ) {
+    const existing = state.entries.find((e) => e.kind === kind && e.relativePath === rel);
+    if (existing) {
+      existing.folderPath = folderPath;
+      existing.title = title;
+      existing.content = content;
+      existing.tags = tags;
+      existing.updatedAt = new Date().toISOString();
+      updated++;
+    } else {
+      state.entries.unshift({
+        id: randomUUID(),
+        kind,
+        folderPath,
+        title,
+        content,
+        tags,
+        sourceType: "LOCAL_SCAN",
+        relativePath: rel,
+        updatedAt: new Date().toISOString(),
+      });
+      imported++;
+    }
+  }
+
   function walk(dir: string, depth = 0) {
     if (depth > 4 || imported + updated >= maxFiles) return;
     let items: string[];
@@ -698,6 +729,59 @@ export function scanLocalPmariaFolder(
         continue;
       }
       if (st.isDirectory()) {
+        const rel = relative(rootDir, full);
+        const relNorm = rel.split(/[\\/]/).join("/");
+        const segs = relNorm
+          .split("/")
+          .map((s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+        const parentSeg = segs[segs.length - 2] ?? "";
+        const firstSeg = segs[0] ?? "";
+        if (!item.startsWith("_") && (parentSeg === "agents" || parentSeg === "agentes")) {
+          const parts: string[] = [];
+          try {
+            for (const f of readdirSync(full)) {
+              const fp = join(full, f);
+              try {
+                if (statSync(fp).isFile() && SCANNABLE_EXTS.has(extname(f).toLowerCase())) {
+                  parts.push(`## ${f}\n\n${readFileSync(fp, "utf8").slice(0, 8_000)}`);
+                }
+              } catch {}
+            }
+          } catch {}
+          const content = parts.length
+            ? parts.join("\n\n---\n\n").slice(0, 25_000)
+            : `# ${item}\n\n> Agente PMARIA (${relNorm}).`;
+          upsertDirectoryEntry(rel, inferPmariaFolder(relNorm), item, content, [
+            "agente",
+            kind.toLowerCase(),
+          ]);
+        } else if (
+          !item.startsWith("_") &&
+          (/^(0?3)[\s.\-_]/.test(firstSeg) || firstSeg === "areas") &&
+          (segs.length === 2 || segs.length === 3)
+        ) {
+          const subs: string[] = [];
+          const files: string[] = [];
+          try {
+            for (const c of readdirSync(full)) {
+              if (c.startsWith(".")) continue;
+              try {
+                if (statSync(join(full, c)).isDirectory()) subs.push(c);
+                else files.push(c);
+              } catch {}
+            }
+          } catch {}
+          const content = [
+            `# ${item}`,
+            "",
+            `> Área PMARIA (${relNorm}).`,
+            subs.length ? `\n## Subpastas\n${subs.map((s) => `- ${s}`).join("\n")}` : "",
+            files.length ? `\n## Arquivos\n${files.map((s) => `- ${s}`).join("\n")}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          upsertDirectoryEntry(rel, "03_Areas", item, content, ["area", kind.toLowerCase()]);
+        }
         walk(full, depth + 1);
       } else if (st.isFile()) {
         const ext = extname(item).toLowerCase();

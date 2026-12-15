@@ -78,7 +78,7 @@ export function setLocalAgentUrl(url: string): void {
 
 export function isCloudOnlyMudaosPath(path: string): boolean {
   if (!path.startsWith("/api/mudaos")) return false;
-  if (path === "/api/mudaos/pmaria/scan" || path === "/api/mudaos/pmaria/init-brain") {
+  if (path.startsWith("/api/mudaos/pmaria/") || path === "/api/mudaos/overview") {
     return false;
   }
   return true;

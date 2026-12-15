@@ -647,6 +647,21 @@ export function MudaOSPanel({
     }
   }, [pmariaKind]);
 
+  const applyPmariaFromResponse = useCallback(
+    (pmaria: OverviewPayload["pmaria"] | undefined) => {
+      if (!pmaria) return false;
+      setData((prev) => (prev ? { ...prev, pmaria } : prev));
+      const activeLocalPath =
+        pmariaKind === "COMPANY" ? pmaria.companyRootPath : pmaria.personalRootPath;
+      const activeDriveUrl =
+        pmariaKind === "COMPANY" ? pmaria.driveUrl ?? "" : pmaria.personalDriveUrl ?? "";
+      setScanPath(activeLocalPath);
+      setDriveUrl((prev) => activeDriveUrl || prev);
+      return true;
+    },
+    [pmariaKind],
+  );
+
   useEffect(() => {
     if (open) void loadOverview();
   }, [open, loadOverview]);
@@ -699,7 +714,11 @@ export function MudaOSPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json()) as { error?: string; relativePath?: string };
+      const json = (await res.json()) as {
+        error?: string;
+        relativePath?: string;
+        pmaria?: OverviewPayload["pmaria"];
+      };
       if (!res.ok) throw new Error(json.error || "Erro ao salvar no PMARIA.");
       setDocTitle("");
       setDocClient("");
@@ -712,7 +731,9 @@ export function MudaOSPanel({
           ? `Projeto provisionado com sucesso na estrutura do Google Drive (${json.relativePath || "1 Projetos"}) e salvo no banco!`
           : "Documento salvo no Brain PMARIA e auditado.",
       );
-      await loadOverview();
+      if (!applyPmariaFromResponse(json.pmaria)) {
+        await loadOverview();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao salvar no PMARIA.");
     } finally {
@@ -733,10 +754,16 @@ export function MudaOSPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rootPath: scanPath.trim(), kind: pmariaKind, replaceExisting: true }),
       });
-      const json = (await res.json()) as { error?: string; summary?: { imported: number; updated: number } };
+      const json = (await res.json()) as {
+        error?: string;
+        summary?: { imported: number; updated: number };
+        pmaria?: OverviewPayload["pmaria"];
+      };
       if (!res.ok) throw new Error(json.error || "Erro ao escanear pasta local.");
       setNotice(`Pasta local escaneada: ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados.`);
-      await loadOverview();
+      if (!applyPmariaFromResponse(json.pmaria)) {
+        await loadOverview();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao escanear pasta local.");
     } finally {
@@ -773,6 +800,7 @@ export function MudaOSPanel({
           truncated?: boolean;
           warning?: string;
         };
+        pmaria?: OverviewPayload["pmaria"];
       };
       if (!res.ok) throw new Error(json.error || "Erro ao sincronizar Google Drive.");
       if (json.summary?.warning) {
@@ -786,7 +814,9 @@ export function MudaOSPanel({
           `Google Drive${folderLabel} sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.${truncatedSuffix}`,
         );
       }
-      await loadOverview();
+      if (!applyPmariaFromResponse(json.pmaria)) {
+        await loadOverview();
+      }
     } catch (err) {
       if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
         setError(
@@ -813,13 +843,19 @@ export function MudaOSPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: pmariaKind, clearPaths: true }),
       });
-      const json = (await res.json()) as { error?: string; removed?: number };
+      const json = (await res.json()) as {
+        error?: string;
+        removed?: number;
+        pmaria?: OverviewPayload["pmaria"];
+      };
       if (!res.ok) throw new Error(json.error || "Erro ao limpar PMARIA.");
       setScanPath("");
       setDriveUrl("");
       setSelectedFolder("ALL");
       setNotice(`${label} limpo: ${json.removed ?? 0} registro(s) removido(s) e caminhos redefinidos.`);
-      await loadOverview();
+      if (!applyPmariaFromResponse(json.pmaria)) {
+        await loadOverview();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao limpar PMARIA.");
     } finally {
@@ -828,9 +864,14 @@ export function MudaOSPanel({
   }
 
   async function handleDeletePmaria(id: string) {
-    await mudaFetch(`/api/mudaos/pmaria/entries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const res = await mudaFetch(`/api/mudaos/pmaria/entries?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const json = (await res.json().catch(() => ({}))) as { pmaria?: OverviewPayload["pmaria"] };
     if (editingEntryId === id) cancelEditEntry();
-    await loadOverview();
+    if (!applyPmariaFromResponse(json.pmaria)) {
+      await loadOverview();
+    }
   }
 
   function startEditEntry(entry: PmariaEntry) {
@@ -868,11 +909,13 @@ export function MudaOSPanel({
           tags: editTags.split(",").map((s) => s.trim()).filter(Boolean),
         }),
       });
-      const json = (await res.json()) as { error?: string };
+      const json = (await res.json()) as { error?: string; pmaria?: OverviewPayload["pmaria"] };
       if (!res.ok) throw new Error(json.error || "Erro ao atualizar registro.");
       setNotice("Registro atualizado com sucesso no Brain PMARIA e no Google Drive!");
       cancelEditEntry();
-      await loadOverview();
+      if (!applyPmariaFromResponse(json.pmaria)) {
+        await loadOverview();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao atualizar registro.");
     } finally {
@@ -1696,7 +1739,12 @@ export function MudaOSPanel({
                               });
                               if (res.ok) {
                                 setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
-                                await loadOverview();
+                                const json = (await res.json().catch(() => ({}))) as {
+                                  pmaria?: OverviewPayload["pmaria"];
+                                };
+                                if (!applyPmariaFromResponse(json.pmaria)) {
+                                  await loadOverview();
+                                }
                               } else {
                                 const err = await res.json().catch(() => ({}));
                                 setError(err.error || "Erro ao inicializar Br[AI]n.");

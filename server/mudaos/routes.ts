@@ -987,7 +987,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         }
       }
       const summary = scanLocalPmariaFolder(targetDir, kind);
-      return json(res, 200, { ok: true, targetDir, usedZip: Boolean(zipPath), summary });
+      return json(res, 200, { ok: true, targetDir, usedZip: Boolean(zipPath), summary, pmaria: getPmaria() });
     }
 
     // --- Suporte Técnico (Chamados para Super-Admin) ---
@@ -1299,7 +1299,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         severity: "INFO",
         detail: `[${kind}/${folderPath}] ${entry.title}`,
       });
-      return json(res, 200, { entry });
+      return json(res, 200, { entry, pmaria: getPmaria() });
     }
 
     if (method === "POST" && path === "/api/mudaos/pmaria/projects") {
@@ -1354,7 +1354,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       if (ok) {
         appendAudit({ actor: actorLabel(ctx), action: "PMARIA_ENTRY_DELETED", resourceType: "PMARIA", resourceId: id, severity: "SENSITIVE", detail: `Documento PMARIA ${id} removido.` });
       }
-      return json(res, 200, { ok });
+      return json(res, 200, { ok, pmaria: getPmaria() });
     }
 
     if (method === "POST" && path === "/api/mudaos/pmaria/clear") {
