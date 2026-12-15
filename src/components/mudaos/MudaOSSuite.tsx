@@ -1252,6 +1252,19 @@ export function MudaOSPanel({
     return true;
   });
 
+  const hasDriveCred = (data?.vaultSecrets ?? []).some((s) =>
+    [
+      "google-drive",
+      "connector-google-drive",
+      "gdrive",
+      "connector-gdrive",
+      "google-service-account",
+      "google-api-key",
+      "google",
+      "connector-google",
+    ].includes((s.providerKey || "").toLowerCase()),
+  );
+
   const inputClass =
     "w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus";
 
@@ -1512,23 +1525,13 @@ export function MudaOSPanel({
                             type="button"
                             onClick={() => setShowDriveCredBox((prev) => !prev)}
                             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                              (data?.vaultSecrets ?? []).some((s) =>
-                                ["google-drive", "gdrive", "google-service-account", "google-api-key", "google"].includes(
-                                  (s.providerKey || "").toLowerCase(),
-                                ),
-                              )
+                              hasDriveCred
                                 ? "border-success/40 bg-success/10 text-success"
                                 : "border-hairline bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                             }`}
                           >
                             <Lock className="h-3.5 w-3.5" />
-                            {(data?.vaultSecrets ?? []).some((s) =>
-                              ["google-drive", "gdrive", "google-service-account", "google-api-key", "google"].includes(
-                                (s.providerKey || "").toLowerCase(),
-                              ),
-                            )
-                              ? "Credencial Drive OK"
-                              : "Configurar Credencial Drive"}
+                            {hasDriveCred ? "Credencial Drive OK" : "Configurar Credencial Drive"}
                           </button>
                         </div>
                         <p className="text-[11px] text-ink-secondary">

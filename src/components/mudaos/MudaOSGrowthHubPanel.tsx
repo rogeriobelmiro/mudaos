@@ -59,6 +59,7 @@ interface ConnectorConnectionState {
   connected: boolean;
   accountLabel: string;
   endpointUrl?: string;
+  vaultSecretKey?: string;
   updatedAt: string;
 }
 
@@ -593,16 +594,23 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                 <p className="text-xs text-ink-secondary">{item.description}</p>
 
                 {conn?.connected ? (
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="truncate text-[11px] text-ink">{conn.accountLabel}</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleDisconnect(item.id)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] text-danger transition hover:opacity-90"
-                    >
-                      <Unplug className="h-3 w-3" />
-                      Desconectar
-                    </button>
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] text-ink">{conn.accountLabel}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleDisconnect(item.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] text-danger transition hover:opacity-90"
+                      >
+                        <Unplug className="h-3 w-3" />
+                        Desconectar
+                      </button>
+                    </div>
+                    {!conn.vaultSecretKey && (
+                      <p className="text-[11px] text-warning">
+                        Conectado sem chave/JSON salvo no Cofre AES-256. Para sincronização automática via API, desconecte e cole sua API Key ou Service Account JSON.
+                      </p>
+                    )}
                   </div>
                 ) : isConnecting ? (
                   <div className="space-y-2 pt-1">
@@ -612,12 +620,12 @@ export function MudaOSGrowthHubPanel({ userEmail }: { userEmail?: string }) {
                       placeholder="Nome/E-mail da conta"
                       className="w-full rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
                     />
-                    <input
-                      type="password"
+                    <textarea
+                      rows={2}
                       value={connSecret}
                       onChange={(e) => setConnSecret(e.target.value)}
-                      placeholder="Token OAuth / API Key (vai para o Cofre AES-256)"
-                      className="w-full rounded-xl border border-hairline bg-inset px-2.5 py-1.5 text-xs text-ink outline-none focus:border-focus transition"
+                      placeholder="API Key, Token OAuth ou JSON da Service Account (vai para o Cofre AES-256)"
+                      className="w-full rounded-xl border border-hairline bg-inset px-2.5 py-1.5 font-mono text-xs text-ink outline-none focus:border-focus transition"
                     />
                     <div className="flex gap-1.5">
                       <button

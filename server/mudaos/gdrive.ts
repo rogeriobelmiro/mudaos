@@ -170,10 +170,13 @@ function resolveRawCredential(override?: string): string {
     override?.trim() ||
     findVaultSecretPlaintextByProviders([
       "google-drive",
+      "connector-google-drive",
       "gdrive",
+      "connector-gdrive",
       "google-service-account",
       "google-api-key",
       "google",
+      "connector-google",
     ]) ||
     process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() ||
     process.env.GOOGLE_DRIVE_API_KEY?.trim() ||
