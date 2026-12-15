@@ -631,7 +631,7 @@ export function MudaOSPanel({
       const activeDriveUrl =
         pmariaKind === "COMPANY" ? json.pmaria.driveUrl ?? "" : json.pmaria.personalDriveUrl ?? "";
       setScanPath(activeLocalPath);
-      setDriveUrl(activeDriveUrl);
+      setDriveUrl((prev) => activeDriveUrl || prev);
       if (!sourceModeInitializedRef.current) {
         setPmariaSourceMode(activeDriveUrl || !activeLocalPath ? "gdrive" : "local");
         sourceModeInitializedRef.current = true;
@@ -755,6 +755,7 @@ export function MudaOSPanel({
       const res = await mudaFetch("/api/mudaos/pmaria/gdrive", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(65_000),
         body: JSON.stringify({
           folderUrlOrId: driveUrl.trim(),
           kind: pmariaKind,
@@ -769,6 +770,7 @@ export function MudaOSPanel({
           skipped: number;
           foldersScanned?: number;
           folderName?: string;
+          truncated?: boolean;
           warning?: string;
         };
       };
@@ -777,13 +779,22 @@ export function MudaOSPanel({
         setWarning(json.summary.warning);
       } else {
         const folderLabel = json.summary?.folderName ? ` ("${json.summary.folderName}")` : "";
+        const truncatedSuffix = json.summary?.truncated
+          ? " (limite de tempo/arquivos atingido; itens obtidos foram salvos)"
+          : "";
         setNotice(
-          `Google Drive${folderLabel} sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.`,
+          `Google Drive${folderLabel} sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.${truncatedSuffix}`,
         );
       }
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao sincronizar Google Drive.");
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        setError(
+          "Tempo limite excedido (65s) ao sincronizar Google Drive. Tente sincronizar uma subpasta menor ou tente novamente.",
+        );
+      } else {
+        setError(err instanceof Error ? err.message : "Erro ao sincronizar Google Drive.");
+      }
     } finally {
       setSyncingDrive(false);
     }

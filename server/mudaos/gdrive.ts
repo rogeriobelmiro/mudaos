@@ -23,6 +23,28 @@ const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 const GOOGLE_SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 const GOOGLE_SLIDE_MIME = "application/vnd.google-apps.presentation";
 
+const IGNORED_FOLDER_NAMES = new Set([
+  "node_modules",
+  ".git",
+  ".next",
+  "dist",
+  "build",
+  ".venv",
+  "__pycache__",
+  ".cache",
+  ".idea",
+  ".vscode",
+  ".obsidian",
+]);
+const DEFAULT_MAX_DEPTH = 6;
+const DEFAULT_MAX_FOLDERS = 80;
+const DEFAULT_MAX_FILES = 200;
+const DEFAULT_MAX_FILE_BYTES = 2_000_000;
+const DEFAULT_MAX_DURATION_MS = 45_000;
+const FOLDER_CONCURRENCY = 4;
+const DOWNLOAD_CONCURRENCY = 8;
+const REQUEST_TIMEOUT_MS = 10_000;
+
 export function extractDriveFolderId(input: string): string {
   const trimmed = input.trim();
   const folderMatch = /\/folders\/([a-zA-Z0-9_-]+)/.exec(trimmed);
@@ -223,6 +245,9 @@ export async function syncGoogleDrivePmaria(params: {
   ownerEmail?: string;
   accessTokenOverride?: string;
   replaceExisting?: boolean;
+  maxFolders?: number;
+  maxFiles?: number;
+  maxDurationMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<{
   imported: number;
@@ -232,6 +257,7 @@ export async function syncGoogleDrivePmaria(params: {
   folderId: string;
   folderName: string;
   authMode: GoogleCredentialKind;
+  truncated?: boolean;
   warning?: string;
 }> {
   const folderId = extractDriveFolderId(params.folderUrlOrId);
@@ -247,6 +273,9 @@ export async function syncGoogleDrivePmaria(params: {
   const fetchImpl = params.fetchImpl ?? fetch;
   const auth = await resolveDriveAuth(rawCredential, fetchImpl);
   const headers = buildDriveHeaders(auth);
+  const deadline = Date.now() + (params.maxDurationMs ?? DEFAULT_MAX_DURATION_MS);
+  const maxFolders = params.maxFolders ?? DEFAULT_MAX_FOLDERS;
+  const maxFiles = params.maxFiles ?? DEFAULT_MAX_FILES;
 
   // Pre-flight check on folder metadata to diagnose permission/link issues before listing
   const metaUrl =
@@ -254,7 +283,7 @@ export async function syncGoogleDrivePmaria(params: {
     `?fields=${encodeURIComponent("id,name,mimeType,shortcutDetails")}&supportsAllDrives=true`;
   const metaRes = await fetchImpl(buildDriveUrl(metaUrl, auth), {
     headers,
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!metaRes.ok) {
     const detail = await parseGoogleErrorMessage(metaRes);
@@ -280,7 +309,7 @@ export async function syncGoogleDrivePmaria(params: {
         `?fields=${encodeURIComponent("id,name,mimeType")}&supportsAllDrives=true`;
       const targetRes = await fetchImpl(buildDriveUrl(targetMetaUrl, auth), {
         headers,
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!targetRes.ok) {
         const detail = await parseGoogleErrorMessage(targetRes);
@@ -297,7 +326,159 @@ export async function syncGoogleDrivePmaria(params: {
 
   const initialState = getPmaria();
   const previousIds = new Set(initialState.entries.map((e) => e.id));
-  const syncedEntries: Array<{
+
+  let skipped = 0;
+  let foldersScanned = 0;
+  let truncated = false;
+
+  interface FileCandidate {
+    effectiveId: string;
+    name: string;
+    relPath: string;
+    isGoogleDoc: boolean;
+    isGoogleSheet: boolean;
+    isGoogleSlide: boolean;
+  }
+  const fileCandidates: FileCandidate[] = [];
+
+  const queue: Array<{ id: string; prefix: string; depth: number; isRoot?: boolean }> = [
+    { id: effectiveRootId, prefix: "", depth: 0, isRoot: true },
+  ];
+  const visitedFolders = new Set<string>([effectiveRootId]);
+
+  // Phase 1: Bounded parallel folder traversal (skips dotfolders / build artifacts / >2MB binaries)
+  while (queue.length > 0) {
+    if (foldersScanned >= maxFolders || fileCandidates.length >= maxFiles || Date.now() >= deadline) {
+      truncated = true;
+      break;
+    }
+    const remainingBudget = maxFolders - foldersScanned;
+    const batch = queue.splice(0, Math.min(FOLDER_CONCURRENCY, remainingBudget));
+    foldersScanned += batch.length;
+
+    await Promise.all(
+      batch.map(async (current) => {
+        let pageToken: string | undefined;
+        do {
+          if (fileCandidates.length >= maxFiles || Date.now() >= deadline) {
+            truncated = true;
+            return;
+          }
+          const listBase =
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${current.id}' in parents and trashed = false`)}` +
+            `&supportsAllDrives=true&includeItemsFromAllDrives=true` +
+            `&fields=${encodeURIComponent("nextPageToken,files(id,name,mimeType,size,shortcutDetails)")}&pageSize=100` +
+            (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+
+          let listRes: Response;
+          try {
+            listRes = await fetchImpl(buildDriveUrl(listBase, auth), {
+              headers,
+              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            });
+          } catch (err) {
+            if (current.isRoot) throw err;
+            skipped += 1;
+            return;
+          }
+
+          if (!listRes.ok) {
+            if (current.isRoot) {
+              const detail = await parseGoogleErrorMessage(listRes);
+              throw new Error(formatDriveAccessError(listRes.status, auth, detail));
+            }
+            skipped += 1;
+            return;
+          }
+
+          const listJson = (await listRes.json()) as {
+            nextPageToken?: string;
+            files?: Array<{
+              id?: string;
+              name?: string;
+              mimeType?: string;
+              size?: string | number;
+              shortcutDetails?: { targetId?: string; targetMimeType?: string };
+            }>;
+          };
+          pageToken = listJson.nextPageToken;
+
+          for (const file of listJson.files ?? []) {
+            if (!file.id || !file.name) continue;
+            let effectiveId = file.id;
+            let mime = file.mimeType ?? "";
+            if (mime === SHORTCUT_MIME && file.shortcutDetails?.targetId) {
+              effectiveId = file.shortcutDetails.targetId;
+              mime = file.shortcutDetails.targetMimeType ?? "";
+            }
+
+            if (mime === FOLDER_MIME) {
+              const lowerName = file.name.trim().toLowerCase();
+              if (lowerName.startsWith(".") || IGNORED_FOLDER_NAMES.has(lowerName)) {
+                skipped += 1;
+                continue;
+              }
+              if (current.depth < DEFAULT_MAX_DEPTH && !visitedFolders.has(effectiveId)) {
+                visitedFolders.add(effectiveId);
+                const nextPrefix = current.prefix ? `${current.prefix}/${file.name}` : file.name;
+                queue.push({ id: effectiveId, prefix: nextPrefix, depth: current.depth + 1 });
+              }
+              continue;
+            }
+
+            if (fileCandidates.length >= maxFiles) {
+              truncated = true;
+              break;
+            }
+
+            const isGoogleDoc = mime === GOOGLE_DOC_MIME;
+            const isGoogleSheet = mime === GOOGLE_SHEET_MIME;
+            const isGoogleSlide = mime === GOOGLE_SLIDE_MIME;
+            const isPlainText =
+              mime.startsWith("text/") ||
+              mime === "application/json" ||
+              /\.(md|mdx|txt|json|csv|tsv|ya?ml|html|xml)$/i.test(file.name);
+
+            if (!isGoogleDoc && !isGoogleSheet && !isGoogleSlide && !isPlainText) {
+              skipped += 1;
+              continue;
+            }
+
+            const sizeBytes = file.size !== undefined ? Number(file.size) : 0;
+            if (
+              !isGoogleDoc &&
+              !isGoogleSheet &&
+              !isGoogleSlide &&
+              Number.isFinite(sizeBytes) &&
+              sizeBytes > DEFAULT_MAX_FILE_BYTES
+            ) {
+              skipped += 1;
+              continue;
+            }
+
+            const relPath = current.prefix ? `${current.prefix}/${file.name}` : file.name;
+            fileCandidates.push({
+              effectiveId,
+              name: file.name,
+              relPath,
+              isGoogleDoc,
+              isGoogleSheet,
+              isGoogleSlide,
+            });
+          }
+
+          if (pageToken && (fileCandidates.length >= maxFiles || Date.now() >= deadline)) {
+            truncated = true;
+            break;
+          }
+        } while (pageToken);
+      }),
+    );
+  }
+
+  // Phase 2: Bounded parallel downloads
+  interface SyncedEntryRecord {
+    order: number;
     id: string;
     kind: "COMPANY" | "PERSONAL";
     ownerEmail?: string;
@@ -308,133 +489,74 @@ export async function syncGoogleDrivePmaria(params: {
     sourceType: "GDRIVE_SYNC";
     relativePath: string;
     updatedAt: string;
-  }> = [];
+  }
+  const downloadedEntries: SyncedEntryRecord[] = [];
+  let candidateCursor = 0;
+  const workerCount = Math.min(DOWNLOAD_CONCURRENCY, fileCandidates.length);
+  const normalizedOwner = params.ownerEmail?.trim().toLowerCase();
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (candidateCursor < fileCandidates.length) {
+        if (Date.now() >= deadline) {
+          truncated = true;
+          return;
+        }
+        const idx = candidateCursor++;
+        const item = fileCandidates[idx];
+        if (!item) return;
+
+        const downloadBase = item.isGoogleSheet
+          ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(item.effectiveId)}/export?mimeType=text/csv`
+          : item.isGoogleDoc || item.isGoogleSlide
+            ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(item.effectiveId)}/export?mimeType=text/plain`
+            : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(item.effectiveId)}?alt=media`;
+
+        try {
+          const fileRes = await fetchImpl(buildDriveUrl(downloadBase, auth), {
+            headers,
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+          if (!fileRes.ok) {
+            skipped += 1;
+            continue;
+          }
+          const content = (await fileRes.text()).slice(0, 25_000);
+          const folderPath = inferPmariaFolder(item.relPath);
+          const entryId = `gdrive:${params.kind.toLowerCase()}:${item.effectiveId}`;
+          downloadedEntries.push({
+            order: idx,
+            id: entryId,
+            kind: params.kind,
+            ...(params.kind === "PERSONAL" && normalizedOwner ? { ownerEmail: normalizedOwner } : {}),
+            folderPath,
+            title: item.name.trim(),
+            content,
+            tags: ["gdrive", params.kind.toLowerCase()],
+            sourceType: "GDRIVE_SYNC",
+            relativePath: item.relPath,
+            updatedAt: new Date().toISOString(),
+          });
+        } catch {
+          skipped += 1;
+        }
+      }
+    }),
+  );
+
+  downloadedEntries.sort((a, b) => a.order - b.order);
+  const syncedEntries = downloadedEntries.map(({ order: _order, ...entry }) => entry);
 
   let imported = 0;
   let updated = 0;
-  let skipped = 0;
-  let foldersScanned = 0;
-  let processedFiles = 0;
-
-  const maxDepth = 6;
-  const maxFiles = 250;
-  const queue: Array<{ id: string; prefix: string; depth: number }> = [
-    { id: effectiveRootId, prefix: "", depth: 0 },
-  ];
-  const visitedFolders = new Set<string>();
-
-  while (queue.length > 0 && processedFiles < maxFiles) {
-    const current = queue.shift()!;
-    if (visitedFolders.has(current.id)) continue;
-    visitedFolders.add(current.id);
-    foldersScanned += 1;
-
-    let pageToken: string | undefined;
-    do {
-      const listBase =
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${current.id}' in parents and trashed = false`)}` +
-        `&supportsAllDrives=true&includeItemsFromAllDrives=true` +
-        `&fields=${encodeURIComponent("nextPageToken,files(id,name,mimeType,shortcutDetails)")}&pageSize=100` +
-        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
-
-      const listRes = await fetchImpl(buildDriveUrl(listBase, auth), {
-        headers,
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!listRes.ok) {
-        const detail = await parseGoogleErrorMessage(listRes);
-        throw new Error(formatDriveAccessError(listRes.status, auth, detail));
-      }
-
-      const listJson = (await listRes.json()) as {
-        nextPageToken?: string;
-        files?: Array<{
-          id?: string;
-          name?: string;
-          mimeType?: string;
-          shortcutDetails?: { targetId?: string; targetMimeType?: string };
-        }>;
-      };
-      pageToken = listJson.nextPageToken;
-
-      for (const file of listJson.files ?? []) {
-        if (!file.id || !file.name) continue;
-        let effectiveId = file.id;
-        let mime = file.mimeType ?? "";
-        if (mime === SHORTCUT_MIME && file.shortcutDetails?.targetId) {
-          effectiveId = file.shortcutDetails.targetId;
-          mime = file.shortcutDetails.targetMimeType ?? "";
-        }
-
-        if (mime === FOLDER_MIME) {
-          if (current.depth < maxDepth) {
-            const nextPrefix = current.prefix ? `${current.prefix}/${file.name}` : file.name;
-            queue.push({ id: effectiveId, prefix: nextPrefix, depth: current.depth + 1 });
-          }
-          continue;
-        }
-
-        if (processedFiles >= maxFiles) break;
-
-        const isGoogleDoc = mime === GOOGLE_DOC_MIME;
-        const isGoogleSheet = mime === GOOGLE_SHEET_MIME;
-        const isGoogleSlide = mime === GOOGLE_SLIDE_MIME;
-        const isPlainText =
-          mime.startsWith("text/") ||
-          mime === "application/json" ||
-          /\.(md|mdx|txt|json|csv|tsv|ya?ml|html|xml)$/i.test(file.name);
-
-        if (!isGoogleDoc && !isGoogleSheet && !isGoogleSlide && !isPlainText) {
-          skipped += 1;
-          continue;
-        }
-
-        const downloadBase = isGoogleSheet
-          ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}/export?mimeType=text/csv`
-          : isGoogleDoc || isGoogleSlide
-            ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}/export?mimeType=text/plain`
-            : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}?alt=media`;
-
-        const fileRes = await fetchImpl(buildDriveUrl(downloadBase, auth), {
-          headers,
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (!fileRes.ok) {
-          skipped += 1;
-          continue;
-        }
-
-        const content = (await fileRes.text()).slice(0, 25_000);
-        const relPath = current.prefix ? `${current.prefix}/${file.name}` : file.name;
-        const folderPath = inferPmariaFolder(relPath);
-        const entryId = `gdrive:${params.kind.toLowerCase()}:${effectiveId}`;
-        const alreadyExists = previousIds.has(entryId);
-        const normalizedOwner = params.ownerEmail?.trim().toLowerCase();
-
-        syncedEntries.push({
-          id: entryId,
-          kind: params.kind,
-          ...(params.kind === "PERSONAL" && normalizedOwner ? { ownerEmail: normalizedOwner } : {}),
-          folderPath,
-          title: file.name.trim(),
-          content,
-          tags: ["gdrive", params.kind.toLowerCase()],
-          sourceType: "GDRIVE_SYNC",
-          relativePath: relPath,
-          updatedAt: new Date().toISOString(),
-        });
-
-        previousIds.add(entryId);
-        processedFiles += 1;
-        if (alreadyExists) updated += 1;
-        else imported += 1;
-      }
-    } while (pageToken && processedFiles < maxFiles);
+  for (const entry of syncedEntries) {
+    if (previousIds.has(entry.id)) updated += 1;
+    else imported += 1;
+    previousIds.add(entry.id);
   }
 
   const state = getPmaria();
   const shouldReplace = params.replaceExisting !== false;
-  const normalizedOwner = params.ownerEmail?.trim().toLowerCase();
 
   // Only replace previous entries and local path when Drive actually returned files
   if (syncedEntries.length > 0) {
@@ -485,6 +607,7 @@ export async function syncGoogleDrivePmaria(params: {
     folderId: effectiveRootId,
     folderName,
     authMode: auth.mode,
+    ...(truncated ? { truncated: true } : {}),
     ...(warning ? { warning } : {}),
   };
 }
