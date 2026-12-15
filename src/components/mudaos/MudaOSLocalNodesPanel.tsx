@@ -562,6 +562,8 @@ export function MudaOSLocalNodesPanel({
           Para compilar manualmente na máquina: <code className="font-mono text-ink">pnpm package:mudaos:mac</code> (macOS) ou{" "}
           <code className="font-mono text-ink">pnpm package:mudaos:win</code> (Windows). Os links acima ficam ativos assim que a primeira Release for gerada em{" "}
           <strong className="text-ink">GitHub → Actions → MudaOS Desktop Installers → Run workflow</strong>.
+          No macOS, como o build não é notarizado, se o sistema disser que o app “está danificado” após arrastar para
+          Aplicativos, rode no Terminal: <code className="font-mono text-ink">xattr -dr com.apple.quarantine /Applications/MudaOS.app</code> e abra de novo.
         </p>
       </div>
     </div>

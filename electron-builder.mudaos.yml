@@ -77,6 +77,7 @@ mac:
       arch: [arm64]
   icon: build/icon.icns
   category: public.app-category.productivity
+  identity: "-"
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
