@@ -95,6 +95,7 @@ import {
 } from "./auth-store.ts";
 import {
   appendAudit,
+  clearPmariaByKind,
   createOrSwitchTenant,
   createPmariaProject,
   createVaultSecret,
@@ -1356,6 +1357,24 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       return json(res, 200, { ok });
     }
 
+    if (method === "POST" && path === "/api/mudaos/pmaria/clear") {
+      const body = (await readBody(ctx.req)) as Record<string, unknown>;
+      const kind = body.kind === "PERSONAL" ? "PERSONAL" : "COMPANY";
+      const clearPaths = body.clearPaths !== false;
+      const result = clearPmariaByKind(kind, {
+        clearPaths,
+        ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
+      });
+      appendAudit({
+        actor: actorLabel(ctx),
+        action: "PMARIA_CLEARED",
+        resourceType: "PMARIA",
+        severity: "SENSITIVE",
+        detail: `PMARIA (${kind}) limpo: ${result.removed} registro(s) removido(s)${clearPaths ? " e caminhos redefinidos" : ""}.`,
+      });
+      return json(res, 200, { ok: true, removed: result.removed, pmaria: getPmaria() });
+    }
+
     if (method === "POST" && path === "/api/mudaos/pmaria/scan") {
       const body = (await readBody(ctx.req)) as Record<string, unknown>;
       const rootPath = String(body.rootPath ?? "").trim();
@@ -1370,6 +1389,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         const summary = await syncGoogleDrivePmaria({
           folderUrlOrId: rootPath,
           kind,
+          replaceExisting: body.replaceExisting !== false,
           ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
         });
         appendAudit({
@@ -1382,7 +1402,9 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
         });
         return json(res, 200, { ok: true, summary, pmaria: getPmaria() });
       }
-      const summary = scanLocalPmariaFolder(rootPath, kind);
+      const summary = scanLocalPmariaFolder(rootPath, kind, {
+        replaceExisting: body.replaceExisting === true,
+      });
       appendAudit({
         actor: actorLabel(ctx),
         action: "PMARIA_FOLDER_SCANNED",
@@ -1404,6 +1426,7 @@ export const mudaosRoutes: RouteHandler = async (ctx) => {
       const summary = await syncGoogleDrivePmaria({
         folderUrlOrId,
         kind,
+        replaceExisting: body.replaceExisting !== false,
         ownerEmail: kind === "PERSONAL" ? activeMemberEmail(ctx) : undefined,
         ...(accessTokenOverride ? { accessTokenOverride } : {}),
       });

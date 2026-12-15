@@ -4,7 +4,6 @@ import {
   getPmaria,
   inferPmariaFolder,
   savePmaria,
-  upsertPmariaEntry,
 } from "./store.ts";
 
 export type GoogleCredentialKind =
@@ -14,10 +13,12 @@ export type GoogleCredentialKind =
   | "access_token";
 
 type ResolvedDriveAuth =
-  | { mode: "service_account" | "oauth_refresh" | "access_token"; bearer: string }
+  | { mode: "service_account"; bearer: string; clientEmail: string }
+  | { mode: "oauth_refresh" | "access_token"; bearer: string }
   | { mode: "api_key"; apiKey: string };
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
 const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 const GOOGLE_SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 const GOOGLE_SLIDE_MIME = "application/vnd.google-apps.presentation";
@@ -119,7 +120,7 @@ async function resolveDriveAuth(
     if (!tokenJson.access_token) {
       throw new Error("Google OAuth2 não retornou access_token para Service Account.");
     }
-    return { mode: "service_account", bearer: tokenJson.access_token };
+    return { mode: "service_account", bearer: tokenJson.access_token, clientEmail };
   }
 
   if (kind === "oauth_refresh") {
@@ -185,11 +186,43 @@ function resolveRawCredential(override?: string): string {
   );
 }
 
+async function parseGoogleErrorMessage(res: Response): Promise<string | undefined> {
+  try {
+    const json = (await res.json()) as { error?: { message?: string } };
+    const msg = json?.error?.message;
+    return typeof msg === "string" && msg.trim() ? msg.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function formatDriveAccessError(status: number, auth: ResolvedDriveAuth, detail?: string): string {
+  const suffix = detail ? ` (${detail})` : "";
+  if (auth.mode === "api_key") {
+    return (
+      `Pasta do Google Drive inacessível com API Key (HTTP ${status}). ` +
+      `Abra a pasta no Google Drive -> Compartilhar -> Acesso geral -> 'Qualquer pessoa com o link (Leitor)', ` +
+      `ou cadastre uma Service Account JSON no Cofre AES-256.${suffix}`
+    );
+  }
+  if (auth.mode === "service_account") {
+    return (
+      `Pasta do Google Drive inacessível para a Service Account (${auth.clientEmail}) (HTTP ${status}). ` +
+      `Compartilhe a pasta com ${auth.clientEmail} como Leitor no Google Drive.${suffix}`
+    );
+  }
+  return (
+    `Credencial OAuth sem acesso ou expirada para esta pasta (HTTP ${status}). ` +
+    `Atualize a credencial no Cofre AES-256.${suffix}`
+  );
+}
+
 export async function syncGoogleDrivePmaria(params: {
   folderUrlOrId: string;
   kind: "COMPANY" | "PERSONAL";
   ownerEmail?: string;
   accessTokenOverride?: string;
+  replaceExisting?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<{
   imported: number;
@@ -197,7 +230,9 @@ export async function syncGoogleDrivePmaria(params: {
   skipped: number;
   foldersScanned: number;
   folderId: string;
+  folderName: string;
   authMode: GoogleCredentialKind;
+  warning?: string;
 }> {
   const folderId = extractDriveFolderId(params.folderUrlOrId);
   if (!folderId) throw new Error("Informe a URL ou ID da pasta do Google Drive.");
@@ -213,7 +248,68 @@ export async function syncGoogleDrivePmaria(params: {
   const auth = await resolveDriveAuth(rawCredential, fetchImpl);
   const headers = buildDriveHeaders(auth);
 
-  const existingIds = new Set(getPmaria().entries.map((e) => e.id));
+  // Pre-flight check on folder metadata to diagnose permission/link issues before listing
+  const metaUrl =
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}` +
+    `?fields=${encodeURIComponent("id,name,mimeType,shortcutDetails")}&supportsAllDrives=true`;
+  const metaRes = await fetchImpl(buildDriveUrl(metaUrl, auth), {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!metaRes.ok) {
+    const detail = await parseGoogleErrorMessage(metaRes);
+    throw new Error(formatDriveAccessError(metaRes.status, auth, detail));
+  }
+  const metaJson = (await metaRes.json()) as {
+    id?: string;
+    name?: string;
+    mimeType?: string;
+    shortcutDetails?: { targetId?: string; targetMimeType?: string };
+  };
+
+  let effectiveRootId = metaJson.id || folderId;
+  let effectiveRootMime = metaJson.mimeType || "";
+  const folderName = metaJson.name || folderId;
+
+  if (effectiveRootMime === SHORTCUT_MIME && metaJson.shortcutDetails?.targetId) {
+    effectiveRootId = metaJson.shortcutDetails.targetId;
+    effectiveRootMime = metaJson.shortcutDetails.targetMimeType ?? "";
+    if (!effectiveRootMime) {
+      const targetMetaUrl =
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveRootId)}` +
+        `?fields=${encodeURIComponent("id,name,mimeType")}&supportsAllDrives=true`;
+      const targetRes = await fetchImpl(buildDriveUrl(targetMetaUrl, auth), {
+        headers,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!targetRes.ok) {
+        const detail = await parseGoogleErrorMessage(targetRes);
+        throw new Error(formatDriveAccessError(targetRes.status, auth, detail));
+      }
+      const targetJson = (await targetRes.json()) as { mimeType?: string };
+      effectiveRootMime = targetJson.mimeType ?? "";
+    }
+  }
+
+  if (effectiveRootMime && effectiveRootMime !== FOLDER_MIME) {
+    throw new Error("O link informado não é uma pasta do Google Drive.");
+  }
+
+  const initialState = getPmaria();
+  const previousIds = new Set(initialState.entries.map((e) => e.id));
+  const syncedEntries: Array<{
+    id: string;
+    kind: "COMPANY" | "PERSONAL";
+    ownerEmail?: string;
+    folderPath: string;
+    title: string;
+    content: string;
+    tags: string[];
+    sourceType: "GDRIVE_SYNC";
+    relativePath: string;
+    updatedAt: string;
+  }> = [];
+
   let imported = 0;
   let updated = 0;
   let skipped = 0;
@@ -223,7 +319,7 @@ export async function syncGoogleDrivePmaria(params: {
   const maxDepth = 6;
   const maxFiles = 250;
   const queue: Array<{ id: string; prefix: string; depth: number }> = [
-    { id: folderId, prefix: "", depth: 0 },
+    { id: effectiveRootId, prefix: "", depth: 0 },
   ];
   const visitedFolders = new Set<string>();
 
@@ -238,7 +334,7 @@ export async function syncGoogleDrivePmaria(params: {
       const listBase =
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${current.id}' in parents and trashed = false`)}` +
         `&supportsAllDrives=true&includeItemsFromAllDrives=true` +
-        `&fields=${encodeURIComponent("nextPageToken,files(id,name,mimeType)")}&pageSize=100` +
+        `&fields=${encodeURIComponent("nextPageToken,files(id,name,mimeType,shortcutDetails)")}&pageSize=100` +
         (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
 
       const listRes = await fetchImpl(buildDriveUrl(listBase, auth), {
@@ -246,23 +342,34 @@ export async function syncGoogleDrivePmaria(params: {
         signal: AbortSignal.timeout(15_000),
       });
       if (!listRes.ok) {
-        throw new Error(`Google Drive API retornou HTTP ${listRes.status}.`);
+        const detail = await parseGoogleErrorMessage(listRes);
+        throw new Error(formatDriveAccessError(listRes.status, auth, detail));
       }
 
       const listJson = (await listRes.json()) as {
         nextPageToken?: string;
-        files?: Array<{ id?: string; name?: string; mimeType?: string }>;
+        files?: Array<{
+          id?: string;
+          name?: string;
+          mimeType?: string;
+          shortcutDetails?: { targetId?: string; targetMimeType?: string };
+        }>;
       };
       pageToken = listJson.nextPageToken;
 
       for (const file of listJson.files ?? []) {
         if (!file.id || !file.name) continue;
-        const mime = file.mimeType ?? "";
+        let effectiveId = file.id;
+        let mime = file.mimeType ?? "";
+        if (mime === SHORTCUT_MIME && file.shortcutDetails?.targetId) {
+          effectiveId = file.shortcutDetails.targetId;
+          mime = file.shortcutDetails.targetMimeType ?? "";
+        }
 
         if (mime === FOLDER_MIME) {
           if (current.depth < maxDepth) {
             const nextPrefix = current.prefix ? `${current.prefix}/${file.name}` : file.name;
-            queue.push({ id: file.id, prefix: nextPrefix, depth: current.depth + 1 });
+            queue.push({ id: effectiveId, prefix: nextPrefix, depth: current.depth + 1 });
           }
           continue;
         }
@@ -283,10 +390,10 @@ export async function syncGoogleDrivePmaria(params: {
         }
 
         const downloadBase = isGoogleSheet
-          ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=text/csv`
+          ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}/export?mimeType=text/csv`
           : isGoogleDoc || isGoogleSlide
-            ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=text/plain`
-            : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`;
+            ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}/export?mimeType=text/plain`
+            : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(effectiveId)}?alt=media`;
 
         const fileRes = await fetchImpl(buildDriveUrl(downloadBase, auth), {
           headers,
@@ -300,22 +407,24 @@ export async function syncGoogleDrivePmaria(params: {
         const content = (await fileRes.text()).slice(0, 25_000);
         const relPath = current.prefix ? `${current.prefix}/${file.name}` : file.name;
         const folderPath = inferPmariaFolder(relPath);
-        const entryId = `gdrive:${params.kind.toLowerCase()}:${file.id}`;
-        const alreadyExists = existingIds.has(entryId);
+        const entryId = `gdrive:${params.kind.toLowerCase()}:${effectiveId}`;
+        const alreadyExists = previousIds.has(entryId);
+        const normalizedOwner = params.ownerEmail?.trim().toLowerCase();
 
-        upsertPmariaEntry({
+        syncedEntries.push({
           id: entryId,
           kind: params.kind,
-          ...(params.ownerEmail ? { ownerEmail: params.ownerEmail } : {}),
+          ...(params.kind === "PERSONAL" && normalizedOwner ? { ownerEmail: normalizedOwner } : {}),
           folderPath,
-          title: file.name,
+          title: file.name.trim(),
           content,
           tags: ["gdrive", params.kind.toLowerCase()],
           sourceType: "GDRIVE_SYNC",
           relativePath: relPath,
+          updatedAt: new Date().toISOString(),
         });
 
-        existingIds.add(entryId);
+        previousIds.add(entryId);
         processedFiles += 1;
         if (alreadyExists) updated += 1;
         else imported += 1;
@@ -324,16 +433,58 @@ export async function syncGoogleDrivePmaria(params: {
   }
 
   const state = getPmaria();
-  state.driveUrl = params.folderUrlOrId.trim();
+  const shouldReplace = params.replaceExisting !== false;
+  const normalizedOwner = params.ownerEmail?.trim().toLowerCase();
+
+  // Only replace previous entries and local path when Drive actually returned files
+  if (syncedEntries.length > 0) {
+    if (shouldReplace) {
+      state.entries = state.entries.filter((e) => {
+        if (e.kind !== params.kind) return true;
+        if (params.kind === "PERSONAL" && normalizedOwner) {
+          return Boolean(e.ownerEmail && e.ownerEmail.toLowerCase() !== normalizedOwner);
+        }
+        return false;
+      });
+      if (params.kind === "COMPANY") {
+        state.companyRootPath = "";
+      } else {
+        state.personalRootPath = "";
+        if (normalizedOwner && state.personalPaths) {
+          delete state.personalPaths[normalizedOwner];
+        }
+      }
+    }
+
+    for (let i = syncedEntries.length - 1; i >= 0; i -= 1) {
+      const nextEntry = syncedEntries[i]!;
+      const idx = state.entries.findIndex((e) => e.id === nextEntry.id);
+      if (idx >= 0) state.entries[idx] = nextEntry;
+      else state.entries.unshift(nextEntry);
+    }
+  }
+
+  if (params.kind === "COMPANY") {
+    state.driveUrl = params.folderUrlOrId.trim();
+  } else {
+    state.personalDriveUrl = params.folderUrlOrId.trim();
+  }
   state.lastScannedAt = new Date().toISOString();
   savePmaria(state);
+
+  const warning =
+    syncedEntries.length === 0 && skipped === 0
+      ? `A pasta '${folderName}' foi localizada (${auth.mode}), mas retornou 0 arquivos/subpastas visíveis. Verifique se há arquivos de texto/Docs dentro dela ou se as subpastas herdam a permissão de compartilhamento.`
+      : undefined;
 
   return {
     imported,
     updated,
     skipped,
     foldersScanned,
-    folderId,
+    folderId: effectiveRootId,
+    folderName,
     authMode: auth.mode,
+    ...(warning ? { warning } : {}),
   };
 }

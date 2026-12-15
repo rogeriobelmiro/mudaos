@@ -94,6 +94,7 @@ export interface PmariaState {
   personalRootPath: string;
   personalPaths?: Record<string, string>;
   driveUrl: string;
+  personalDriveUrl?: string;
   lastScannedAt: string | null;
   entries: PmariaEntry[];
 }
@@ -365,6 +366,7 @@ function defaultPmaria(): PmariaState {
     companyRootPath: "",
     personalRootPath: "",
     driveUrl: "",
+    personalDriveUrl: "",
     lastScannedAt: null,
     entries: [
       {
@@ -570,7 +572,41 @@ export function inferPmariaFolder(relPath: string): string {
   return "03_Areas";
 }
 
-export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSONAL"): {
+export function clearPmariaByKind(
+  kind: "COMPANY" | "PERSONAL",
+  options?: { clearPaths?: boolean; ownerEmail?: string },
+): { removed: number } {
+  const state = getPmaria();
+  const normalizedOwner = options?.ownerEmail?.trim().toLowerCase();
+  const before = state.entries.length;
+  state.entries = state.entries.filter((e) => {
+    if (e.kind !== kind) return true;
+    if (kind === "PERSONAL" && normalizedOwner) {
+      return Boolean(e.ownerEmail && e.ownerEmail.toLowerCase() !== normalizedOwner);
+    }
+    return false;
+  });
+  if (options?.clearPaths !== false) {
+    if (kind === "COMPANY") {
+      state.companyRootPath = "";
+      state.driveUrl = "";
+    } else {
+      state.personalRootPath = "";
+      state.personalDriveUrl = "";
+      if (normalizedOwner && state.personalPaths) {
+        delete state.personalPaths[normalizedOwner];
+      }
+    }
+  }
+  savePmaria(state);
+  return { removed: before - state.entries.length };
+}
+
+export function scanLocalPmariaFolder(
+  rootDir: string,
+  kind: "COMPANY" | "PERSONAL",
+  options?: { replaceExisting?: boolean },
+): {
   imported: number;
   updated: number;
   skipped: number;
@@ -579,6 +615,9 @@ export function scanLocalPmariaFolder(rootDir: string, kind: "COMPANY" | "PERSON
     throw new Error(`Pasta não encontrada ou inacessível: ${rootDir}`);
   }
   const state = getPmaria();
+  if (options?.replaceExisting) {
+    state.entries = state.entries.filter((e) => e.kind !== kind);
+  }
   let imported = 0;
   let updated = 0;
   let skipped = 0;
@@ -721,24 +760,10 @@ export function getPmariaRoot(kind: "COMPANY" | "PERSONAL" = "COMPANY"): string 
   if (kind === "PERSONAL" && state.personalRootPath && existsSync(state.personalRootPath)) {
     return state.personalRootPath;
   }
-  if (state.companyRootPath && existsSync(state.companyRootPath)) {
+  if (kind === "COMPANY" && state.companyRootPath && existsSync(state.companyRootPath)) {
     return state.companyRootPath;
   }
-  const home = process.env.HOME || "";
-  const candidates = [
-    join(home, "Google Drive/Meu Drive/Br[AI]n"),
-    join(home, "Google Drive/Meu Drive/PMARIA"),
-    join(home, "Google Drive/My Drive/PMARIA"),
-    join(home, "Library/CloudStorage/GoogleDrive-reaseams@gmail.com/Meu Drive/Br[AI]n"),
-  ];
-  for (const c of candidates) {
-    if (existsSync(c)) {
-      state.companyRootPath = c;
-      savePmaria(state);
-      return c;
-    }
-  }
-  return state.companyRootPath || "";
+  return "";
 }
 
 export interface CreateProjectInput {
@@ -958,9 +983,11 @@ export function buildPmariaPromptBlock(query: string, includePersonal: boolean):
 
 export function mudaosSystemPrompt(): string {
   const root = getPmariaRoot("COMPANY");
+  const pmaria = getPmaria();
   const company = getCompany();
   const library = listLibraryItems();
   const watchers = listWatchers();
+  const pmariaSource = root || pmaria.driveUrl || "Não configurada";
 
   return [
     `[MudaOS — Sistema Operacional Corporativo para Agentes (Estilo G4 OS)]`,
@@ -968,7 +995,7 @@ export function mudaosSystemPrompt(): string {
     `O MudaOS é o sistema operacional da empresa que gerencia toda a estrutura em 6 módulos integrados:`,
     "",
     `1. Brain PMARIA (Conhecimento Corporativo & Google Drive):`,
-    `   - Pasta Raiz Conectada no Google Drive: ${root || "/Users/rogeriobelmiro/Google Drive/Meu Drive/Br[AI]n"}`,
+    `   - Pasta Raiz Conectada no Google Drive: ${pmariaSource}`,
     `   - Toda a estrutura de arquivos e inteligência da empresa é organizada no método PMARIA:`,
     `     • 1 Projetos: Projetos ativos e iniciativas com começo, meio e fim. O padrão de criação é: 1 Projetos/<Cliente> - <NomeDoProjeto>/PLANO.md`,
     `     • 2 Memória: Memória da IA (me.md com regras do usuário, memory.md com status dos processos, mapa-de-agentes.md, rotinas, skills)`,

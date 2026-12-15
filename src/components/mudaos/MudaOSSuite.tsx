@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Bot,
@@ -145,6 +145,7 @@ interface OverviewPayload {
     companyRootPath: string;
     personalRootPath: string;
     driveUrl: string;
+    personalDriveUrl?: string;
     lastScannedAt: string | null;
     entries: PmariaEntry[];
   };
@@ -519,9 +520,13 @@ export function MudaOSPanel({
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [pmariaKind, setPmariaKind] = useState<"COMPANY" | "PERSONAL">("COMPANY");
+  const [pmariaSourceMode, setPmariaSourceMode] = useState<"gdrive" | "local">("gdrive");
+  const sourceModeInitializedRef = useRef(false);
+  const [clearingPmaria, setClearingPmaria] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<string>("ALL");
   const [pmariaSearch, setPmariaSearch] = useState("");
   const [scanPath, setScanPath] = useState("");
@@ -621,8 +626,16 @@ export function MudaOSPanel({
       setCompanyIndustry(json.company.industry);
       setCompanyBudget(String(json.company.monthlyCreditLimit));
       setCompanyPrivacy(json.company.privacyPolicy);
-      setScanPath(pmariaKind === "COMPANY" ? json.pmaria.companyRootPath : json.pmaria.personalRootPath);
-      setDriveUrl(json.pmaria.driveUrl ?? "");
+      const activeLocalPath =
+        pmariaKind === "COMPANY" ? json.pmaria.companyRootPath : json.pmaria.personalRootPath;
+      const activeDriveUrl =
+        pmariaKind === "COMPANY" ? json.pmaria.driveUrl ?? "" : json.pmaria.personalDriveUrl ?? "";
+      setScanPath(activeLocalPath);
+      setDriveUrl(activeDriveUrl);
+      if (!sourceModeInitializedRef.current) {
+        setPmariaSourceMode(activeDriveUrl || !activeLocalPath ? "gdrive" : "local");
+        sourceModeInitializedRef.current = true;
+      }
       if (!activeMember && json.activeMemberEmail) {
         setActiveMember(json.activeMemberEmail);
       }
@@ -656,6 +669,7 @@ export function MudaOSPanel({
     if (!docTitle.trim()) return;
     setSavingDoc(true);
     setError(null);
+    setWarning(null);
     setNotice(null);
     try {
       const isProject = docFolder === "01_Projetos" || docFolder.toLowerCase().includes("projetos");
@@ -711,19 +725,20 @@ export function MudaOSPanel({
     if (!scanPath.trim()) return;
     setScanning(true);
     setError(null);
+    setWarning(null);
     setNotice(null);
     try {
       const res = await mudaFetch("/api/mudaos/pmaria/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rootPath: scanPath.trim(), kind: pmariaKind }),
+        body: JSON.stringify({ rootPath: scanPath.trim(), kind: pmariaKind, replaceExisting: true }),
       });
       const json = (await res.json()) as { error?: string; summary?: { imported: number; updated: number } };
-      if (!res.ok) throw new Error(json.error || "Erro ao escanear pasta.");
-      setNotice(`Varredura PMARIA concluída: ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados.`);
+      if (!res.ok) throw new Error(json.error || "Erro ao escanear pasta local.");
+      setNotice(`Pasta local escaneada: ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados.`);
       await loadOverview();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao escanear pasta.");
+      setError(err instanceof Error ? err.message : "Erro ao escanear pasta local.");
     } finally {
       setScanning(false);
     }
@@ -734,26 +749,70 @@ export function MudaOSPanel({
     if (!driveUrl.trim()) return;
     setSyncingDrive(true);
     setError(null);
+    setWarning(null);
     setNotice(null);
     try {
       const res = await mudaFetch("/api/mudaos/pmaria/gdrive", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ folderUrlOrId: driveUrl.trim(), kind: pmariaKind }),
+        body: JSON.stringify({
+          folderUrlOrId: driveUrl.trim(),
+          kind: pmariaKind,
+          replaceExisting: true,
+        }),
       });
       const json = (await res.json()) as {
         error?: string;
-        summary?: { imported: number; updated?: number; skipped: number; foldersScanned?: number };
+        summary?: {
+          imported: number;
+          updated?: number;
+          skipped: number;
+          foldersScanned?: number;
+          folderName?: string;
+          warning?: string;
+        };
       };
       if (!res.ok) throw new Error(json.error || "Erro ao sincronizar Google Drive.");
-      setNotice(
-        `Google Drive sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.`,
-      );
+      if (json.summary?.warning) {
+        setWarning(json.summary.warning);
+      } else {
+        const folderLabel = json.summary?.folderName ? ` ("${json.summary.folderName}")` : "";
+        setNotice(
+          `Google Drive${folderLabel} sincronizado em ${json.summary?.foldersScanned ?? 1} pasta(s): ${json.summary?.imported ?? 0} novos, ${json.summary?.updated ?? 0} atualizados, ${json.summary?.skipped ?? 0} ignorados.`,
+        );
+      }
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao sincronizar Google Drive.");
     } finally {
       setSyncingDrive(false);
+    }
+  }
+
+  async function handleClearPmaria() {
+    const label = pmariaKind === "COMPANY" ? "PMARIA da Empresa" : "PMARIA Pessoal";
+    if (!window.confirm(`Limpar todos os documentos e vínculos salvos em ${label}?`)) return;
+    setClearingPmaria(true);
+    setError(null);
+    setWarning(null);
+    setNotice(null);
+    try {
+      const res = await mudaFetch("/api/mudaos/pmaria/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: pmariaKind, clearPaths: true }),
+      });
+      const json = (await res.json()) as { error?: string; removed?: number };
+      if (!res.ok) throw new Error(json.error || "Erro ao limpar PMARIA.");
+      setScanPath("");
+      setDriveUrl("");
+      setSelectedFolder("ALL");
+      setNotice(`${label} limpo: ${json.removed ?? 0} registro(s) removido(s) e caminhos redefinidos.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao limpar PMARIA.");
+    } finally {
+      setClearingPmaria(false);
     }
   }
 
@@ -815,6 +874,7 @@ export function MudaOSPanel({
     if (!driveCredValue.trim()) return;
     setSavingDriveCred(true);
     setError(null);
+    setWarning(null);
     setNotice(null);
     try {
       const res = await mudaFetch("/api/mudaos/vault", {
@@ -1406,6 +1466,7 @@ export function MudaOSPanel({
                     onClick={() => {
                       setTab(item.id);
                       setError(null);
+                      setWarning(null);
                       setNotice(null);
                     }}
                     className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
@@ -1431,6 +1492,11 @@ export function MudaOSPanel({
                 {error}
               </div>
             )}
+            {warning && (
+              <div className="mx-5 mt-3 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2 text-xs text-warning">
+                {warning}
+              </div>
+            )}
             {notice && (
               <div className="mx-5 mt-3 rounded-xl border border-success/30 bg-success/10 px-3.5 py-2 text-xs text-success">
                 {notice}
@@ -1440,146 +1506,202 @@ export function MudaOSPanel({
             <div className="flex-1 overflow-y-auto p-5">
               {tab === "pmaria" && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-card p-3.5">
-                    <div className="flex items-center gap-2">
-                      {(["COMPANY", "PERSONAL"] as const).map((k) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => {
-                            setPmariaKind(k);
-                            setScanPath(
-                              k === "COMPANY"
-                                ? data?.pmaria.companyRootPath ?? ""
-                                : data?.pmaria.personalRootPath ?? "",
-                            );
-                          }}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                            pmariaKind === k
-                              ? "bg-accent text-accent-ink"
-                              : "bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                          }`}
-                        >
-                          {k === "COMPANY" ? "PMARIA da Empresa" : "PMARIA Pessoal"}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-card p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(["COMPANY", "PERSONAL"] as const).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => {
+                              setPmariaKind(k);
+                              setError(null);
+                              setWarning(null);
+                              setNotice(null);
+                              setScanPath(
+                                k === "COMPANY"
+                                  ? data?.pmaria.companyRootPath ?? ""
+                                  : data?.pmaria.personalRootPath ?? "",
+                              );
+                              setDriveUrl(
+                                k === "COMPANY"
+                                  ? data?.pmaria.driveUrl ?? ""
+                                  : data?.pmaria.personalDriveUrl ?? "",
+                              );
+                            }}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                              pmariaKind === k
+                                ? "bg-accent text-accent-ink"
+                                : "bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                            }`}
+                          >
+                            {k === "COMPANY" ? "PMARIA da Empresa" : "PMARIA Pessoal"}
+                          </button>
+                        ))}
 
-                    <form onSubmit={handleScanFolder} className="flex flex-1 flex-wrap items-center justify-end gap-2">
-                      <input
-                        value={scanPath}
-                        onChange={(e) => setScanPath(e.target.value)}
-                        placeholder="/Users/.../Google Drive/PMARIA"
-                        className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                      />
-                      <button
-                        type="submit"
-                        disabled={scanning || !scanPath.trim()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
-                      >
-                        {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
-                        Escanear Pasta Local / Drive
-                      </button>
+                        <div className="hidden h-5 w-px bg-hairline sm:block" />
+
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-inset p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setPmariaSourceMode("gdrive")}
+                            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                              pmariaSourceMode === "gdrive"
+                                ? "bg-accent text-accent-ink shadow-sm"
+                                : "text-ink-secondary hover:text-ink"
+                            }`}
+                          >
+                            <Cloud className="h-3.5 w-3.5" />
+                            Google Drive API
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPmariaSourceMode("local")}
+                            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                              pmariaSourceMode === "local"
+                                ? "bg-accent text-accent-ink shadow-sm"
+                                : "text-ink-secondary hover:text-ink"
+                            }`}
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Pasta Local
+                          </button>
+                        </div>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={async () => {
-                          if (!scanPath.trim()) return;
-                          const res = await serverFetch("/api/mudaos/pmaria/init-brain", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ targetDir: scanPath.trim(), kind: pmariaKind }),
-                          });
-                          if (res.ok) {
-                            setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
-                            await loadOverview();
-                          } else {
-                            const err = await res.json().catch(() => ({}));
-                            setError(err.error || "Erro ao inicializar Br[AI]n.");
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
+                        onClick={handleClearPmaria}
+                        disabled={clearingPmaria}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger transition hover:bg-danger/20 disabled:opacity-50"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Inicializar Br[AI]n Padrão
+                        {clearingPmaria ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                        Limpar PMARIA
                       </button>
-                    </form>
+                    </div>
 
-                    <div className="flex w-full flex-col gap-2 border-t border-hairline pt-2.5">
-                      <form onSubmit={handleSyncDrive} className="flex w-full flex-col gap-1.5">
-                        <div className="flex w-full flex-wrap items-center gap-2">
+                    {pmariaSourceMode === "gdrive" ? (
+                      <div className="flex w-full flex-col gap-2 border-t border-hairline pt-2.5">
+                        <form onSubmit={handleSyncDrive} className="flex w-full flex-col gap-1.5">
+                          <div className="flex w-full flex-wrap items-center gap-2">
+                            <input
+                              value={driveUrl}
+                              onChange={(e) => setDriveUrl(e.target.value)}
+                              placeholder="Cole o link ou ID da pasta Br[AI]n no Google Drive"
+                              className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                            />
+                            <button
+                              type="submit"
+                              disabled={syncingDrive || !driveUrl.trim()}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                            >
+                              {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                              Sincronizar Google Drive API
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowDriveCredBox((prev) => !prev)}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                                hasDriveCred
+                                  ? "border-success/40 bg-success/10 text-success"
+                                  : "border-hairline bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                              }`}
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              {hasDriveCred ? "Credencial Drive OK" : "Configurar Credencial Drive"}
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-ink-secondary">
+                            Lê recursivamente todas as 6 pastas PMARIA pela nuvem (substitui os itens anteriores desta aba e limpa caminhos locais antigos). Cadastre no Cofre AES-256 (provedor <code className="font-mono">google-drive</code>) o JSON da Service Account (privado), uma API Key (<code className="font-mono">AIza...</code>, para pasta compartilhada por link) ou Token OAuth.
+                          </p>
+                        </form>
+
+                        {showDriveCredBox && (
+                          <form
+                            onSubmit={handleSaveDriveCred}
+                            className="space-y-2 rounded-xl border border-hairline bg-inset p-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-ink">
+                                Credencial Google Drive (Cofre AES-256 · provedor <code className="font-mono">google-drive</code>)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowDriveCredBox(false)}
+                                className="text-xs text-ink-secondary hover:text-ink"
+                              >
+                                Fechar
+                              </button>
+                            </div>
+                            <textarea
+                              rows={3}
+                              required
+                              value={driveCredValue}
+                              onChange={(e) => setDriveCredValue(e.target.value)}
+                              placeholder={'Cole aqui sua API Key (AIza...) ou o conteúdo completo do arquivo JSON da Service Account ({"type":"service_account",...})'}
+                              className="w-full rounded-lg border border-hairline bg-card px-3 py-2 font-mono text-[11px] text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] text-ink-secondary">
+                                Pasta com link público? Use <strong className="text-ink">API Key</strong>. Pasta privada? Use <strong className="text-ink">Service Account JSON</strong> e compartilhe a pasta com o <code className="font-mono">client_email</code>.
+                              </span>
+                              <button
+                                type="submit"
+                                disabled={savingDriveCred || !driveCredValue.trim()}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+                              >
+                                {savingDriveCred ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
+                                Salvar no Cofre AES-256
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex w-full flex-col gap-1.5 border-t border-hairline pt-2.5">
+                        <form onSubmit={handleScanFolder} className="flex w-full flex-wrap items-center gap-2">
                           <input
-                            value={driveUrl}
-                            onChange={(e) => setDriveUrl(e.target.value)}
-                            placeholder="Cole o link ou ID da pasta Br[AI]n no Google Drive"
+                            value={scanPath}
+                            onChange={(e) => setScanPath(e.target.value)}
+                            placeholder="/Users/.../Google Drive/Meu Drive/Br[AI]n"
                             className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
                           />
                           <button
                             type="submit"
-                            disabled={syncingDrive || !driveUrl.trim()}
+                            disabled={scanning || !scanPath.trim()}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
                           >
-                            {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                            Sincronizar Google Drive API
+                            {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
+                            Escanear Pasta Local
                           </button>
                           <button
                             type="button"
-                            onClick={() => setShowDriveCredBox((prev) => !prev)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                              hasDriveCred
-                                ? "border-success/40 bg-success/10 text-success"
-                                : "border-hairline bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                            }`}
+                            onClick={async () => {
+                              if (!scanPath.trim()) return;
+                              const res = await serverFetch("/api/mudaos/pmaria/init-brain", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ targetDir: scanPath.trim(), kind: pmariaKind }),
+                              });
+                              if (res.ok) {
+                                setNotice("Estrutura Br[AI]n padrão criada/atualizada na pasta selecionada!");
+                                await loadOverview();
+                              } else {
+                                const err = await res.json().catch(() => ({}));
+                                setError(err.error || "Erro ao inicializar Br[AI]n.");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06]"
                           >
-                            <Lock className="h-3.5 w-3.5" />
-                            {hasDriveCred ? "Credencial Drive OK" : "Configurar Credencial Drive"}
+                            <Plus className="h-3.5 w-3.5" />
+                            Inicializar Br[AI]n Padrão
                           </button>
-                        </div>
-                        <p className="text-[11px] text-ink-secondary">
-                          Lê recursivamente todas as 6 pastas PMARIA. Cadastre no Cofre AES-256 (provedor <code className="font-mono">google-drive</code>) o JSON da Service Account (privado), uma API Key (<code className="font-mono">AIza...</code>, para pasta compartilhada por link) ou Token OAuth.
-                        </p>
-                      </form>
-
-                      {showDriveCredBox && (
-                        <form
-                          onSubmit={handleSaveDriveCred}
-                          className="space-y-2 rounded-xl border border-hairline bg-inset p-3"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-ink">
-                              Credencial Google Drive (Cofre AES-256 · provedor <code className="font-mono">google-drive</code>)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setShowDriveCredBox(false)}
-                              className="text-xs text-ink-secondary hover:text-ink"
-                            >
-                              Fechar
-                            </button>
-                          </div>
-                          <textarea
-                            rows={3}
-                            required
-                            value={driveCredValue}
-                            onChange={(e) => setDriveCredValue(e.target.value)}
-                            placeholder={'Cole aqui sua API Key (AIza...) ou o conteúdo completo do arquivo JSON da Service Account ({"type":"service_account",...})'}
-                            className="w-full rounded-lg border border-hairline bg-card px-3 py-2 font-mono text-[11px] text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                          />
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] text-ink-secondary">
-                              Pasta com link público? Use <strong className="text-ink">API Key</strong>. Pasta privada? Use <strong className="text-ink">Service Account JSON</strong> e compartilhe a pasta com o <code className="font-mono">client_email</code>.
-                            </span>
-                            <button
-                              type="submit"
-                              disabled={savingDriveCred || !driveCredValue.trim()}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
-                            >
-                              {savingDriveCred ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
-                              Salvar no Cofre AES-256
-                            </button>
-                          </div>
                         </form>
-                      )}
-                    </div>
+                        <p className="text-[11px] text-ink-secondary">
+                          Lê uma pasta no disco da máquina onde o servidor MudaOS está rodando (modo independente da sincronização via Google Drive API).
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
@@ -1781,11 +1903,21 @@ export function MudaOSPanel({
                             ? "Novo Projeto (Google Drive & Banco)"
                             : "Novo Documento PMARIA"}
                         </h3>
-                        {data?.pmaria.companyRootPath && (
-                          <span className="text-[10px] text-accent-text font-mono truncate max-w-[200px]" title={data.pmaria.companyRootPath}>
-                            Drive Conectado
+                        {(pmariaKind === "COMPANY" ? data?.pmaria.driveUrl : data?.pmaria.personalDriveUrl) ? (
+                          <span
+                            className="text-[10px] text-accent-text font-mono truncate max-w-[200px]"
+                            title={pmariaKind === "COMPANY" ? data?.pmaria.driveUrl : data?.pmaria.personalDriveUrl}
+                          >
+                            Drive API
                           </span>
-                        )}
+                        ) : (pmariaKind === "COMPANY" ? data?.pmaria.companyRootPath : data?.pmaria.personalRootPath) ? (
+                          <span
+                            className="text-[10px] text-accent-text font-mono truncate max-w-[200px]"
+                            title={pmariaKind === "COMPANY" ? data?.pmaria.companyRootPath : data?.pmaria.personalRootPath}
+                          >
+                            Pasta Local
+                          </span>
+                        ) : null}
                       </div>
                       <select
                         value={docFolder}
