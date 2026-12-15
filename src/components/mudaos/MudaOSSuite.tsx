@@ -184,6 +184,7 @@ const MUDAOS_NAV_ITEMS: Array<{
   { id: "library", label: "Biblioteca & Skills", icon: BookOpen },
   { id: "company", label: "Empresa & Times", icon: Building2 },
   { id: "audit", label: "Auditoria", icon: ShieldCheck },
+  { id: "vault", label: "Cofre AES-256", icon: Lock },
   { id: "labs", label: "Inovação & AI Ops", icon: Sparkles },
   { id: "omnichannel", label: "Atendentes & CRM", icon: Headset },
   { id: "growth", label: "Growth & Studio", icon: Rocket },
@@ -527,6 +528,9 @@ export function MudaOSPanel({
   const [scanning, setScanning] = useState(false);
   const [driveUrl, setDriveUrl] = useState("");
   const [syncingDrive, setSyncingDrive] = useState(false);
+  const [showDriveCredBox, setShowDriveCredBox] = useState(false);
+  const [driveCredValue, setDriveCredValue] = useState("");
+  const [savingDriveCred, setSavingDriveCred] = useState(false);
   const [docTitle, setDocTitle] = useState("");
   const [docClient, setDocClient] = useState("");
   const [docObjectives, setDocObjectives] = useState("");
@@ -803,6 +807,36 @@ export function MudaOSPanel({
       setError(err instanceof Error ? err.message : "Erro ao atualizar registro.");
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  async function handleSaveDriveCred(e: React.FormEvent) {
+    e.preventDefault();
+    if (!driveCredValue.trim()) return;
+    setSavingDriveCred(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await mudaFetch("/api/mudaos/vault", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Google Drive PMARIA",
+          category: "APP",
+          providerKey: "google-drive",
+          value: driveCredValue.trim(),
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Erro ao salvar credencial do Google Drive.");
+      setDriveCredValue("");
+      setShowDriveCredBox(false);
+      setNotice("Credencial Google Drive salva no Cofre AES-256! Agora você já pode clicar em Sincronizar Google Drive API.");
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar credencial do Google Drive.");
+    } finally {
+      setSavingDriveCred(false);
     }
   }
 
@@ -1340,6 +1374,7 @@ export function MudaOSPanel({
                 { id: "library" as const, label: "Biblioteca & Skills", icon: BookOpen },
                 { id: "company" as const, label: "Empresa & Times", icon: Building2 },
                 { id: "audit" as const, label: "Auditoria Imutável", icon: ShieldCheck },
+                { id: "vault" as const, label: "Cofre AES-256", icon: Lock },
                 { id: "labs" as const, label: "Inovação & AI Ops", icon: Sparkles },
                 { id: "omnichannel" as const, label: "Atendentes & CRM", icon: Headset },
                 { id: "growth" as const, label: "Growth & Studio", icon: Rocket },
@@ -1456,27 +1491,92 @@ export function MudaOSPanel({
                       </button>
                     </form>
 
-                    <form onSubmit={handleSyncDrive} className="flex w-full flex-col gap-1.5 border-t border-hairline pt-2.5">
-                      <div className="flex w-full flex-wrap items-center gap-2">
-                        <input
-                          value={driveUrl}
-                          onChange={(e) => setDriveUrl(e.target.value)}
-                          placeholder="Cole o link ou ID da pasta Br[AI]n no Google Drive"
-                          className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
-                        />
-                        <button
-                          type="submit"
-                          disabled={syncingDrive || !driveUrl.trim()}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                    <div className="flex w-full flex-col gap-2 border-t border-hairline pt-2.5">
+                      <form onSubmit={handleSyncDrive} className="flex w-full flex-col gap-1.5">
+                        <div className="flex w-full flex-wrap items-center gap-2">
+                          <input
+                            value={driveUrl}
+                            onChange={(e) => setDriveUrl(e.target.value)}
+                            placeholder="Cole o link ou ID da pasta Br[AI]n no Google Drive"
+                            className="min-w-[260px] flex-1 rounded-lg border border-hairline bg-inset px-3 py-1.5 text-xs text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                          />
+                          <button
+                            type="submit"
+                            disabled={syncingDrive || !driveUrl.trim()}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-control px-3 py-1.5 text-xs font-medium text-ink hover:bg-ink/[0.06] disabled:opacity-40"
+                          >
+                            {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                            Sincronizar Google Drive API
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowDriveCredBox((prev) => !prev)}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                              (data?.vaultSecrets ?? []).some((s) =>
+                                ["google-drive", "gdrive", "google-service-account", "google-api-key", "google"].includes(
+                                  (s.providerKey || "").toLowerCase(),
+                                ),
+                              )
+                                ? "border-success/40 bg-success/10 text-success"
+                                : "border-hairline bg-control text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                            }`}
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                            {(data?.vaultSecrets ?? []).some((s) =>
+                              ["google-drive", "gdrive", "google-service-account", "google-api-key", "google"].includes(
+                                (s.providerKey || "").toLowerCase(),
+                              ),
+                            )
+                              ? "Credencial Drive OK"
+                              : "Configurar Credencial Drive"}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-ink-secondary">
+                          Lê recursivamente todas as 6 pastas PMARIA. Cadastre no Cofre AES-256 (provedor <code className="font-mono">google-drive</code>) o JSON da Service Account (privado), uma API Key (<code className="font-mono">AIza...</code>, para pasta compartilhada por link) ou Token OAuth.
+                        </p>
+                      </form>
+
+                      {showDriveCredBox && (
+                        <form
+                          onSubmit={handleSaveDriveCred}
+                          className="space-y-2 rounded-xl border border-hairline bg-inset p-3"
                         >
-                          {syncingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                          Sincronizar Google Drive API
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-ink-secondary">
-                        Lê recursivamente todas as 6 pastas PMARIA. Cadastre no Cofre AES-256 (provedor <code className="font-mono">google-drive</code>) o JSON da Service Account (privado), uma API Key (<code className="font-mono">AIza...</code>, para pasta compartilhada por link) ou Token OAuth.
-                      </p>
-                    </form>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-ink">
+                              Credencial Google Drive (Cofre AES-256 · provedor <code className="font-mono">google-drive</code>)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowDriveCredBox(false)}
+                              className="text-xs text-ink-secondary hover:text-ink"
+                            >
+                              Fechar
+                            </button>
+                          </div>
+                          <textarea
+                            rows={3}
+                            required
+                            value={driveCredValue}
+                            onChange={(e) => setDriveCredValue(e.target.value)}
+                            placeholder={'Cole aqui sua API Key (AIza...) ou o conteúdo completo do arquivo JSON da Service Account ({"type":"service_account",...})'}
+                            className="w-full rounded-lg border border-hairline bg-card px-3 py-2 font-mono text-[11px] text-ink placeholder:text-ink-tertiary outline-none focus:border-focus"
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-ink-secondary">
+                              Pasta com link público? Use <strong className="text-ink">API Key</strong>. Pasta privada? Use <strong className="text-ink">Service Account JSON</strong> e compartilhe a pasta com o <code className="font-mono">client_email</code>.
+                            </span>
+                            <button
+                              type="submit"
+                              disabled={savingDriveCred || !driveCredValue.trim()}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+                            >
+                              {savingDriveCred ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
+                              Salvar no Cofre AES-256
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
@@ -2236,15 +2336,15 @@ export function MudaOSPanel({
                     <input
                       value={secretProvider}
                       onChange={(e) => setSecretProvider(e.target.value)}
-                      placeholder="Slug do provedor (ex.: openrouter, whatsapp)"
+                      placeholder="Slug do provedor (ex.: google-drive, openrouter, whatsapp)"
                       className={inputClass}
                     />
-                    <input
+                    <textarea
                       required
-                      type="password"
+                      rows={3}
                       value={secretValue}
                       onChange={(e) => setSecretValue(e.target.value)}
-                      placeholder="Valor do segredo (criptografado em AES-256-GCM)"
+                      placeholder="Valor do segredo ou JSON completo (criptografado em AES-256-GCM)"
                       className={inputClass}
                     />
                     <button
