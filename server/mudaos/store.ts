@@ -836,9 +836,62 @@ export function scanLocalPmariaFolder(
   walk(rootDir, 0);
   if (kind === "COMPANY") state.companyRootPath = rootDir;
   else state.personalRootPath = rootDir;
+
+  // Materialize TSV agents (e.g. `agentes.tsv` row entries + habilidades.md skills)
+  materializeTsvAgents(state.entries);
+
   state.lastScannedAt = new Date().toISOString();
   savePmaria(state);
   return { imported, updated, skipped };
+}
+
+// --- TSV materialization helpers ---------------------------------------------------
+
+function materializeTsvAgents(entries: PmariaEntry[]): void {
+  // Find the `agentes.tsv` entry (imported as a file) and turn its rows into
+  // agent entries, linking each agent to its `habilidades/<Nome>.md` skill file.
+  const tsvEntry = entries.find((e) => e.title === "agentes.tsv");
+  if (!tsvEntry || !tsvEntry.content) return;
+
+  const lines = tsvEntry.content.split("\n");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const cells = trimmed.split("\t");
+    if (cells.length < 3) continue;
+    const [name, sala, sessionId] = cells.map((c) => c.trim());
+    if (!name || !sala || !sessionId) continue;
+
+    // find skill entry for this agent name (e.g. "<Nome>.md" under habilidades/)
+    let skillsContent = "";
+    const skillsEntry = entries.find(
+      (e) => e.title === `${name}.md` && e.relativePath?.includes("habilidades"),
+    );
+    if (skillsEntry) skillsContent = `\n\n---\n\n${skillsEntry.content}`;
+
+    const entry: PmariaEntry = {
+      id: `pmaria-tsv-agent:${name}-${sessionId}`,
+      kind: tsvEntry.kind,
+      ownerEmail: tsvEntry.ownerEmail,
+      workspaceId: tsvEntry.workspaceId,
+      teamId: tsvEntry.teamId,
+      folderPath: "02_Memoria",
+      title: name,
+      content: `${name}\n\nSala: ${sala}\nSession ID: ${sessionId}${skillsContent}`,
+      tags: ["agente", tsvEntry.kind.toLowerCase()],
+      sourceType: tsvEntry.sourceType === "GDRIVE_SYNC" ? "GDRIVE_SYNC" : "LOCAL_SCAN",
+      relativePath: tsvEntry.relativePath,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // upsert: replace if same id exists
+    const existingIdx = entries.findIndex((e) => e.id === entry.id);
+    if (existingIdx >= 0) {
+      entries[existingIdx] = entry;
+    } else {
+      entries.unshift(entry);
+    }
+  }
 }
 
 export function searchPmaria(query: string, kind?: "COMPANY" | "PERSONAL"): PmariaEntry[] {

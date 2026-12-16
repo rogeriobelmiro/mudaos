@@ -40,8 +40,14 @@ const appPage = PAGES_WITHOUT_THE_APP.has(location.pathname) ? null : loadApp();
 if (appPage) startDesktopLaunchMarks();
 
 /** A team's name as its server describes itself to anyone (the descriptor's label), null when it can't say. */
-const teamName = () => serverFetch("/.well-known/openmausbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
-  .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null);
+const teamName = () => {
+  // Awaited before the team-left page paints; a peer that never answers must not hold it blank.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3_000);
+  return serverFetch("/.well-known/openmausbot/environment", { signal: controller.signal }).then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
+    .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null)
+    .finally(() => clearTimeout(timer));
+};
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
@@ -101,6 +107,12 @@ async function chooseRoot(): Promise<React.ReactNode> {
 
 // The window is named before the brand file is asked for: the answer only ever renames it.
 document.title = productName();
-void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => {
+const renderRoot = (root: React.ReactNode) => {
   createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
+};
+void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => renderRoot(root), (error: unknown) => {
+  // A boot that fails before the first render must not leave an empty page: throwing inside the boundary shows its
+  // reload offer instead.
+  const Failed = (): never => { throw error; };
+  renderRoot(<Failed />);
 });

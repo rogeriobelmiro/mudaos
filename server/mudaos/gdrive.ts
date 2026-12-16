@@ -554,6 +554,38 @@ export async function syncGoogleDrivePmaria(params: {
   downloadedEntries.sort((a, b) => a.order - b.order);
   const syncedEntries = downloadedEntries.map(({ order: _order, ...entry }) => entry);
 
+  // Materialize TSV agents from `agentes.tsv` row entries (GDrive sync)
+  const tsvEntry = syncedEntries.find((e) => e.title === "agentes.tsv");
+  if (tsvEntry) {
+    const lines = tsvEntry.content.split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const cells = trimmed.split("\t");
+      if (cells.length < 3) continue;
+      const [name, sala, sessionId] = cells.map((c) => c.trim());
+      if (!name || !sala || !sessionId) continue;
+
+      const skillsEntry = syncedEntries.find(
+        (e) => e.title === `${name}.md` && e.relativePath?.includes("habilidades"),
+      );
+      const skillsContent = skillsEntry ? `\n\n---\n\n${skillsEntry.content}` : "";
+
+      syncedEntries.push({
+        id: `gdrive-tsv-agent:${params.kind.toLowerCase()}:${name}-${sessionId}`,
+        kind: params.kind,
+        ...(params.kind === "PERSONAL" && normalizedOwner ? { ownerEmail: normalizedOwner } : {}),
+        folderPath: "02_Memoria",
+        title: name,
+        content: `${name}\n\nSala: ${sala}\nSession ID: ${sessionId}${skillsContent}`,
+        tags: ["agente", "gdrive", params.kind.toLowerCase()],
+        sourceType: "GDRIVE_SYNC",
+        relativePath: `agentes.tsv#${name}`,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
   // Folder entries for agents and areas (e.g. `…/agentes/<agente>`, `3 Áreas/<área>`):
   // areas often contain no text files at all, so file-only sync dropped them entirely.
   const dirOf = (p: string) => {

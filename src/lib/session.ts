@@ -44,14 +44,20 @@ export function rememberedTeamSignIn(): string | null {
   try { return globalThis.localStorage?.getItem(TEAM_SIGN_IN_KEY) ?? null; } catch { return null; }
 }
 
-export async function readSessionState(fetchImpl: typeof serverFetch = serverFetch): Promise<SessionState> {
+export async function readSessionState(fetchImpl: typeof serverFetch = serverFetch, timeoutMs = 10_000): Promise<SessionState> {
+  // The boot awaits this read before first paint, and a peer that accepts the connection and never answers would hold
+  // the page blank forever; an aborted read lands in the catch below as unreachable, and the caller carries on.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetchImpl("/api/auth/session", { credentials: "same-origin" });
+    res = await fetchImpl("/api/auth/session", { credentials: "same-origin", signal: controller.signal });
   } catch (error) {
+    clearTimeout(timer);
     return { kind: "unreachable", error: error instanceof Error ? error.message : String(error) };
   }
   const body: unknown = await res.json().catch(() => ({}));
+  clearTimeout(timer);
   const record = Object(body) as Record<string, unknown>;
   if (res.status === 401 || res.status === 403) {
     const fallback = typeof record.error === "string" ? record.error : `${res.status}`;
@@ -183,19 +189,25 @@ export async function pairWithCode(
   return { ok: false, error: refusalText(body, res) };
 }
 
-export async function previewBrowserSignIn(credential: string, fetchImpl: typeof serverFetch = serverFetch): Promise<{ owner: string; team?: string } | null> {
+export async function previewBrowserSignIn(credential: string, fetchImpl: typeof serverFetch = serverFetch, timeoutMs = 10_000): Promise<{ owner: string; team?: string } | null> {
+  // Awaited before the pair page paints, so a peer that never answers must not hold it blank (see readSessionState).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl("/api/auth/pair", {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: credential, browser: true, preview: true }),
+      signal: controller.signal,
     });
     const body = Object(await res.json().catch(() => ({})));
     const owner: unknown = Reflect.get(body, "owner"), team: unknown = Reflect.get(body, "team");
     return res.ok && typeof owner === "string" && owner ? { owner, ...(typeof team === "string" && team.trim() ? { team: team.trim() } : {}) } : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

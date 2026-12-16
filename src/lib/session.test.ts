@@ -114,6 +114,12 @@ describe("who the served UI is on its own machine", () => {
     expect(isOwnerOrAdmin({ kind: "session", id: "s", label: "l", scopes: ["admin", "client"], expiresAt: 1 })).toBe(true);
     expect(isOwnerOrAdmin(null)).toBe(false);
   });
+  it("gives up on a peer that accepts the connection and never answers, instead of waiting forever", async () => {
+    const hanging = ((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    })) as unknown as typeof fetch;
+    expect(await readSessionState(hanging, 20)).toEqual({ kind: "unreachable", error: "aborted" });
+  });
 });
 
 describe("the profile shown for a signed-in session", () => {

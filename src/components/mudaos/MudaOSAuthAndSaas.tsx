@@ -109,6 +109,8 @@ export function MudaOSAuthScreen({
     } catch {
       setCaptchaQuestion("Erro ao carregar captcha");
       setCaptchaToken("");
+      setBackendUnavailable(true);
+      setError("Não foi possível contatar o servidor do MudaOS (rede/CORS). Verifique VITE_API_BASE_URL e a origem servida.");
     }
   }, []);
 

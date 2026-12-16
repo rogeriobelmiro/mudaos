@@ -300,6 +300,20 @@ export function hasValidMudaosSession(req: IncomingMessage): boolean {
 export function applyMudaosCors(req: IncomingMessage, res: ServerResponse): boolean {
   const configured = process.env.MUDAOS_CORS_ORIGIN?.trim() || "*";
   const reqOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+  // The public auth endpoints are the entry door from every origin the app is served from (the production domain,
+  // Vercel, localhost dev and the desktop shell): a restrictive MUDAOS_CORS_ORIGIN allowlist must not leave them
+  // without Access-Control-Allow-Origin, or the browser blocks the captcha/login responses and sign-in is impossible.
+  let pathname = "";
+  try {
+    pathname = new URL(req.url ?? "", "http://internal.invalid").pathname;
+  } catch {
+    pathname = "";
+  }
+  const isPublicAuthPath =
+    pathname === "/api/mudaos/auth/captcha" ||
+    pathname === "/api/mudaos/auth/login" ||
+    pathname === "/api/mudaos/auth/register" ||
+    pathname === "/api/mudaos/auth/logout";
 
   if (configured === "*") {
     if (reqOrigin) {
@@ -314,7 +328,7 @@ export function applyMudaosCors(req: IncomingMessage, res: ServerResponse): bool
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    if (reqOrigin && allowed.includes(reqOrigin)) {
+    if (reqOrigin && (allowed.includes(reqOrigin) || isPublicAuthPath)) {
       res.setHeader("Access-Control-Allow-Origin", reqOrigin);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Credentials", "true");
