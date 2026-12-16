@@ -86,7 +86,20 @@ export function isCloudOnlyMudaosPath(path: string): boolean {
 
 function remoteApiBase(): string {
   const raw = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL;
-  return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+  if (typeof raw === "string" && raw.trim()) return raw.trim().replace(/\/+$/, "");
+  // No explicit base: in dev/desktop (localhost or file://) cloud mode must
+  // still reach the production cloud — same-origin there is the local server,
+  // which would make Local and Nuvem show identical agents. On a real domain
+  // (web production) same-origin is correct and stays empty.
+  try {
+    const origin = (globalThis as { location?: { origin?: string } }).location?.origin ?? "";
+    if (!origin || origin === "null" || /127\.0\.0\.1|localhost/.test(origin)) {
+      return "https://mudaos.mudadigital.net";
+    }
+  } catch {
+    // ignore — fall through to same-origin
+  }
+  return "";
 }
 
 function resolveRemoteApiUrl(path: string): string {

@@ -51,6 +51,9 @@ describe("serverFetch", () => {
   it("is a plain fetch while no relay link is set, and for paths outside /api", async () => {
     const plain = vi.fn(async (_path: string) => new Response("plain"));
     vi.stubGlobal("fetch", plain);
+    // A production origin: same-origin is correct there. On localhost the
+    // cloud fallback in remoteApiBase() would prefix the cloud URL instead.
+    vi.stubGlobal("location", { origin: "https://app.example" });
     await serverFetch("/api/bots");
     const { link, sent } = fakeLink(() => new Response("relayed"));
     setRelayLink(link);

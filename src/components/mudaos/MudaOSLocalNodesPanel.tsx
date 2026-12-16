@@ -127,7 +127,9 @@ export function MudaOSLocalNodesPanel({
     setTestingLocal(true);
     setLocalTestMsg(null);
     try {
-      const res = await fetch(`${clean}/api/health`, { signal: AbortSignal.timeout(4000) });
+      // Connectivity probe to a user-entered URL, not this app's own server:
+      // serverFetch would rewrite it by agent mode, so this stays a raw fetch.
+      const res = await globalThis.fetch(`${clean}/api/health`, { signal: AbortSignal.timeout(4000) });
       if (!res.ok) {
         setLocalTestMsg(`Servidor local respondeu HTTP ${res.status}. Verifique se está rodando nesta máquina.`);
         return;
